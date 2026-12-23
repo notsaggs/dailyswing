@@ -51,6 +51,8 @@ Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio
 
 - `juego/` is the whole game: plain JavaScript modules and [Three.js](https://threejs.org), with no build step.
 - `servidor/worker.js` is the online part: a Cloudflare Worker with one Durable Object for rooms and the leaderboard.
+- The server creates each daily map from a random seed when it opens, so nobody can see or practice it earlier.
+- Names are unique. A name stays reserved for the player who uses it, until they change it or spend two months away.
 - The simulation runs at a fixed 120 Hz with its own math functions, so a race replays identically in every browser and on the server.
 
 To host your own copy, replace the `routes` in `wrangler.jsonc` with your own domain (or set `workers_dev` to `true`), then run `npx wrangler login` and `npx wrangler deploy`. The daily Discord post is optional: it only runs if the `DISCORD_WEBHOOK` secret is set. File-by-file notes, in Spanish, are in [LEEME.md](LEEME.md).

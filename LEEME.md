@@ -1,6 +1,6 @@
 # Dailyswing
 
-Carreras diarias con gancho. Los mapas salen de la fecha (UTC), así que todos juegan los mismos: cuatro por día, uno cada seis horas. El primero se llama como la fecha y los otros llevan su número (`2026-12-26-3`).
+Carreras diarias con gancho. Todos juegan los mismos mapas: cuatro por día (UTC), uno cada seis horas. La temática sale de la fecha; el recorrido, de una semilla al azar que el servidor inventa cuando el mapa abre (`/api/mapa`), así nadie puede verlo antes. El primero se llama como la fecha y los otros llevan su número (`2026-12-26-3`).
 
 ## Jugar en tu computadora
 `node servidor.mjs` y abrir http://localhost:5180
@@ -35,6 +35,6 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
 - `pruebas/mapas.mjs`: comprueba que los mapas se puedan terminar. `node pruebas/mapas.mjs 60 0` revisa 60 días desde el primero.
 - `pruebas/piloto.mjs`: mide cuatro estilos de juego. El técnico tiene que ganar; el recto y el spam, perder.
 
-Cambiar `sim.js`, `mapa.js` o `temas.js` cambia los mapas: publícalo todo junto, porque las carreras ya guardadas de ese día dejan de coincidir. `pruebas/mapas.mjs` avisa si cambia la temática del primer mapa. El servidor usa siempre el primer intento de cada fecha, y `pruebas/mapas.mjs` falla si alguno lo descarta.
+Cambiar `sim.js`, `mapa.js` o `temas.js` cambia los mapas: publícalo todo junto, porque las carreras ya guardadas de ese día dejan de coincidir. `pruebas/mapas.mjs` avisa si cambia la temática del primer mapa. Cada mapa diario tiene un solo recorrido, y `pruebas/mapas.mjs` falla si alguno no se puede terminar.
 
 Three.js (MIT) y las fuentes Chango y Sofia Sans (OFL) incluyen su licencia en su carpeta.

@@ -4,7 +4,7 @@ import { mapaDelDia } from '../juego/src/mapa.js';
 import { crearEstado, paso } from '../juego/src/sim.js';
 import { crearGrabadora, fino } from '../juego/src/repeticion.js';
 import { alAzar } from '../juego/src/aspecto.js';
-const [mapa, n = 4, dura = 60, sala = ''] = process.argv.slice(2), mundo = mapaDelDia(mapa), f = (v) => Math.round(v * 100) / 100;
+const [mapa, n = 4, dura = 60, sala = ''] = process.argv.slice(2), mundo = mapaDelDia(mapa, (await (await fetch('http://localhost:5180/api/mapa?k=' + mapa)).json()).semilla), f = (v) => Math.round(v * 100) / 100;
 for (let i = 0; i < n; i++) {
   const ws = new WebSocket('ws://localhost:5180/api/vivo'), id = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''), manda = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
   ws.onmessage = (m) => { const o = JSON.parse(m.data); if (['puesto', 'rechazo'].includes(o.t)) console.log(`J${i}`, m.data); };

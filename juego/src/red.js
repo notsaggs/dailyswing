@@ -23,7 +23,7 @@ export function crearRed(mapa, recibir) {
     ws.onopen = () => saludar();
     ws.onmessage = (m) => {
       if (m.data === 'pong') return; let o; try { o = JSON.parse(m.data); } catch { return; }
-      if (o.t === 'sala') { const nueva = !lista; lista = true; espera = 2000; otros = o.gente.length; if (nueva) enviarPendiente(); }
+      if (o.t === 'sala') { if (o.nombre !== nombre) { nombre = o.nombre; escribir('nombre', nombre); } const nueva = !lista; lista = true; espera = 2000; otros = o.gente.length; if (nueva) enviarPendiente(); }
       else if (o.t === 'entra') otros++; else if (o.t === 'sale') otros--;
       else if (o.t === 'puesto' || o.t === 'rechazo') { const p = pendientes(); delete p[o.mapa]; guardarPendientes(p); }
       recibir(o);

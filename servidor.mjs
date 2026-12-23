@@ -21,6 +21,7 @@ process.on('exit', () => vivo.kill());
 
 const servidor = http.createServer(async (req, res) => {
   try {
+    if (req.url.startsWith('/api/')) return req.pipe(http.request({ host: '127.0.0.1', port: puertoVivo, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }).on('error', () => { res.writeHead(502); res.end(); }));
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p.endsWith('/')) p += 'index.html';
     const f = path.normalize(path.join(raiz, p));

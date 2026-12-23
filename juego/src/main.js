@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
-import { mapaDelDia, fechaHoy, numeroDia, foto, partes, comienza, claveActual, clavesDe, TURNO, MAPAS, temaDe } from './mapa.js';
+import { mapaDelDia, fechaHoy, numeroDia, foto, partes, comienza, claveActual, claveEn, clavesDe, ahora, ajustarReloj, TURNO, MAPAS, temaDe } from './mapa.js';
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
 import { crearPersonaje } from './personaje.js';
@@ -24,16 +24,26 @@ let conEfectos = !quieto;
 try { const g = localStorage.getItem('colgado:efectos'); if (g) conEfectos = g === 'si'; } catch {}
 if (/[?&]fps\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('fps'); history.replaceState(null, '', u); } // enlaces viejos
 const consulta = new URLSearchParams(location.search); let pedido = (consulta.get('mapa') || consulta.get('dia') || '').replace(/^(\d{4}-\d\d-\d\d)-1$/, '$1');
-// Un mapa que todavía no abrió no se puede jugar desde el enlace: se va al actual (en la computadora de desarrollo sí, para probarlo)
-if (location.hostname !== 'localhost' && partes(pedido) && comienza(pedido) > Date.now()) { pedido = ''; const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); history.replaceState(null, '', u); }
-const fecha = /^[\w-]{1,40}$/.test(pedido) ? pedido : claveActual();
+// El servidor dice qué mapa toca y entrega su semilla, que no existe hasta que abre. Si se pide uno futuro, contesta el actual
+const semillas = () => { try { return JSON.parse(localStorage.getItem('colgado:semillas')) || {}; } catch { return {}; } };
+async function pedirMapa(k) {
+  for (let i = 0; i < 2; i++) try {
+    const r = await fetch('/api/mapa?k=' + k, { cache: 'no-store', signal: AbortSignal.timeout(6000) }); if (!r.ok) continue;
+    const o = await r.json(); ajustarReloj(o.ahora); try { localStorage.setItem('colgado:semillas', JSON.stringify(Object.fromEntries([...Object.entries(semillas()).filter(([x]) => x !== o.mapa), [o.mapa, o.semilla]].slice(-8)))); } catch {}
+    return o;
+  } catch {}
+  const mapa = k || claveActual(), semilla = semillas()[mapa]; return semilla === undefined ? null : { mapa, semilla }; // sin conexión, uno que ya se había cargado
+}
+const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), dado = suelto ? null : await pedirMapa(partes(pedido) ? pedido : ''), sinMapa = !suelto && !dado;
+if (dado && pedido && dado.mapa !== pedido) { pedido = ''; const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); history.replaceState(null, '', u); }
+const fecha = suelto ? pedido : dado?.mapa ?? `${NOMBRES[Math.floor(Math.random() * NOMBRES.length)]}-${Math.random().toString(36).slice(2, 7)}`; // si no hay forma, uno de práctica
 const PREFIJO = 'colgado:v6:', CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
 
 // Pantalla de carga: cada paso espera a que se dibuje, porque el cálculo que sigue ocupa todo el navegador
 const respiro = () => new Promise((ok) => { setTimeout(ok, 90); requestAnimationFrame(() => requestAnimationFrame(ok)); });
 const avance = (k) => { $('barra').firstElementChild.style.transform = `scaleX(${k})`; return respiro(); };
 await avance(0.45);
-const mundo = mapaDelDia(fecha);
+const mundo = mapaDelDia(fecha, dado?.semilla);
 let vista; await avance(0.65);
 try { vista = crearEscena(mundo, $('lienzo')); } catch (err) {
   $('error').textContent = T('This game needs 3D graphics (WebGL 2). Turn on hardware acceleration or try another browser.|El juego necesita gráficos 3D (WebGL 2). Activa la aceleración por hardware o prueba con otro navegador.');
@@ -62,12 +72,13 @@ function cambiar(s) { estado = s; document.body.dataset.estado = s; }
 $('numero').textContent = diario ? `${T('Day|Día')} ${numeroDia(fecha)}` : T('Random|Al azar');
 $('fecha').textContent = diario ? new Date(del.dia + 'T00:00:00Z').toLocaleDateString(idioma, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : tema;
 for (const x of document.querySelectorAll('.num-mapa')) x.textContent = del?.n; $('tabla-mapa').textContent = `${T('Map|Mapa')} ${del?.n}`; $('tablas').hidden = !diario;
+if (sinMapa) $('suelto').firstElementChild.textContent = T('Today\'s maps could not load, so here is a practice one. Reload to try again. |No se pudieron cargar los mapas de hoy, así que este es de práctica. Recarga para volver a probar. ');
 $('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document.querySelectorAll('.tema')) x.textContent = tema;
 $('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); 
 $('aros').innerHTML = mundo.aros.map(() => '<i></i>').join('');
 function pintarMenu() {
-  if (!pedido && estado === 'menu' && claveActual() !== fecha && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // abrió otro mapa
-  const m = Math.ceil((TURNO - Date.now() % TURNO) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
+  if (!pedido && !sinMapa && estado === 'menu' && claveEn(ahora() - 2000) !== fecha && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // abrió otro mapa
+  const m = Math.ceil((TURNO - ahora() % TURNO) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
   $('falta').textContent = !hoy ? '' : T(`. Next map in ${falta}|. Próximo mapa en ${falta}`);
   pintarTurnos(hoy);
   $('marca').textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
@@ -78,7 +89,7 @@ let turnosAntes = '';
 function pintarTurnos(hoy) {
   $('turnos').hidden = !hoy; if (!hoy) return;
   const l = clavesDe(del.dia).map((k, i) => {
-    const abre = comienza(k), cerrado = Date.now() < abre, m = k === fecha ? marca : marcaDe(k), hora = new Date(abre).toLocaleTimeString(idioma, { hour: 'numeric', minute: '2-digit' });
+    const abre = comienza(k), cerrado = ahora() < abre, m = k === fecha ? marca : marcaDe(k), hora = new Date(abre).toLocaleTimeString(idioma, { hour: 'numeric', minute: '2-digit' });
     return { k, n: i + 1, cerrado, aqui: k === fecha, hecho: !!m && !cerrado, dato: cerrado ? hora : m ? seg(m.tiempo) : k === claveActual() ? T('New|Nuevo') : T('Open|Abierto'), nombre: `${T('Map|Mapa')} ${i + 1}: ${cerrado ? `${T('opens at|abre a las')} ${hora}` : T(TEMAS[temaDe(k)].nombre) + (m ? `, ${seg(m.tiempo)} s` : '')}` };
   });
   const ya = JSON.stringify(l); if (ya === turnosAntes) return; turnosAntes = ya; $('turnos').textContent = '';
@@ -97,7 +108,7 @@ const chat = crearChat($('chat'), { enviar: (x) => { if (red.lista()) red.pedir(
 // Al escribir se sueltan los controles, pero la carrera sigue
 const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (const k in tecla) tecla[k] = false; chat.abrir(); };
 const red = crearRed(fecha, (o) => {
-  if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; red.pedir('ranking'); if (diario) red.pedir('rival'); }
+  if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; $('mal-nombre').textContent = o.ocupado ? T(`Someone already uses ${o.ocupado}. You are ${o.nombre}|Alguien ya usa ${o.ocupado}. Quedaste como ${o.nombre}`) : ''; red.pedir('ranking'); if (diario) red.pedir('rival'); }
   else if (o.t === 'entra') rivales.entra(o); else if (o.t === 'sale') rivales.sale(o.n);
   else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a);
   else if (o.t === 'ojos') ponerOjos(o.c);

@@ -1,6 +1,9 @@
 // Nombre de jugador: lo limpian igual el navegador y el servidor
 export const LARGO_NOMBRE = 14;
 const FEAS = ['puta', 'puto', 'mierda', 'verga', 'concha', 'pija', 'culiad', 'maric', 'negrodemier', 'nazi', 'hitler', 'fuck', 'nigg', 'fagg', 'cunt', 'bitch', 'rape', 'violador', 'pedofil', 'porn'];
+// Dos nombres son el mismo si solo cambian mayúsculas, acentos, espacios o letras que se confunden
+export const claveNombre = (n) => n.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/[1l|]/g, 'i').replace(/0/g, 'o') || n;
+const PROPIOS = ['Bot', 'Dailyswing', 'Admin', 'Moderator'].map((n) => claveNombre(n));
 const BICHOS = ['Sparrow', 'Monkey', 'Gecko', 'Cricket', 'Octopus', 'Kitten', 'Toucan', 'Fox', 'Owl', 'Panda', 'Frog', 'Koala'];
 export function limpiarNombre(t) {
   const n = String(t ?? '').normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim();
@@ -8,7 +11,7 @@ export function limpiarNombre(t) {
 }
 export function nombreFeo(n) {
   const s = n.normalize('NFD').toLowerCase().replace(/[013457]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[c]).replace(/[^a-z]/g, '');
-  return FEAS.some((f) => s.includes(f));
+  return FEAS.some((f) => s.includes(f)) || PROPIOS.includes(claveNombre(n));
 }
 // Mensajes del chat: sin caracteres invisibles ni enlaces, y con los insultos tapados palabra por palabra
 export const LARGO_MENSAJE = 90;

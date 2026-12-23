@@ -1,18 +1,27 @@
 // Parte en línea del juego, para Cloudflare Workers. Un solo objeto guarda los rankings y pasa
 // las posiciones entre los jugadores de cada grupo. Los archivos de juego/ se sirven aparte y sin pasar por acá.
 import { DurableObject } from 'cloudflare:workers';
-import { generar, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe } from '../juego/src/mapa.js';
+import { mundoDe, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe, claveEn, CON_SEMILLA } from '../juego/src/mapa.js';
 import { TEMAS } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
 import { sanear } from '../juego/src/aspecto.js';
-import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje } from '../juego/src/nombre.js';
+import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje, claveNombre, LARGO_NOMBRE } from '../juego/src/nombre.js';
 
-const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5;
+const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5, GUARDA_NOMBRE = 60 * DIA;
 const ROL_AVISO = '1585405309655056464'; // rol "Daily map" del Discord: solo lo tiene quien pidió el aviso
+
+// Qué mapa se juega y su semilla. Si se pide uno que todavía no abrió, o ninguno, contesta el actual
+const semillas = new Map(); // no cambian: con preguntarlas una vez alcanza
+async function mapa(k, env) {
+  const a = Date.now(); if (!partes(k || '') || env.PRUEBAS !== 'si' && (comienza(k) > a || numeroDia(k) < 1)) k = claveEn(a);
+  let s = semillas.get(k); if (s === undefined) { s = await env.MUNDO.get(env.MUNDO.idFromName('mundo')).semilla(k); if (s === null) return new Response('Todavía no abrió', { status: 403 }); semillas.set(k, s); }
+  return Response.json({ mapa: k, semilla: s, ahora: Date.now() }, { headers: { 'Cache-Control': 'no-store' } });
+}
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === '/api/mapa') return mapa(url.searchParams.get('k'), env);
     if (url.pathname !== '/api/vivo') return new Response('No encontrado', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Falta WebSocket', { status: 426 });
     // Solo desde la propia página, para que otro sitio no gaste el cupo
@@ -38,7 +47,12 @@ export class Mundo extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS carreras (fecha TEXT, id TEXT, nombre TEXT, aspecto TEXT, tics INTEGER, cuando INTEGER, PRIMARY KEY (fecha, id)) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS rastros (fecha TEXT, id TEXT, rastro TEXT, PRIMARY KEY (fecha, id)) WITHOUT ROWID;`);
+      CREATE TABLE IF NOT EXISTS rastros (fecha TEXT, id TEXT, rastro TEXT, PRIMARY KEY (fecha, id)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS semillas (mapa TEXT PRIMARY KEY, semilla TEXT) WITHOUT ROWID;`);
+    if (![...this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'nombres'")].length) { // la primera vez, los nombres son de quienes ya corrieron, por orden de llegada
+      this.sql.exec('CREATE TABLE nombres (clave TEXT PRIMARY KEY, id TEXT, nombre TEXT, cuando INTEGER) WITHOUT ROWID; CREATE INDEX nombres_id ON nombres (id)');
+      for (const x of [...this.sql.exec('SELECT id, nombre, cuando FROM carreras ORDER BY cuando')]) this.reservar(x.nombre, x.id, x.cuando);
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // no despierta al objeto
     // Al despertar, los jugadores conectados se recuperan de lo guardado en cada conexión
     this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.dias = new Map(); this.mundos = new Map(); this.charla = new WeakMap();
@@ -88,9 +102,23 @@ export class Mundo extends DurableObject {
   webSocketClose(ws, codigo) { this.sacar(ws); try { ws.close(codigo === 1005 || codigo === 1006 ? 1000 : codigo); } catch {} }
   webSocketError(ws) { this.sacar(ws); }
 
+  // Cada nombre es de una sola persona mientras lo use. Se libera al cambiarlo o tras dos meses sin entrar
+  reservar(nombre, id, a = Date.now()) {
+    const clave = claveNombre(nombre), x = [...this.sql.exec('SELECT id, nombre, cuando FROM nombres WHERE clave = ?', clave)][0];
+    if (x && x.id !== id && x.cuando > a - GUARDA_NOMBRE) return false;
+    if (x?.id === id && x.nombre === nombre && a - x.cuando < DIA) return true;
+    this.sql.exec('DELETE FROM nombres WHERE id = ? OR cuando < ?', id, a - GUARDA_NOMBRE); this.sql.exec('INSERT OR REPLACE INTO nombres VALUES (?, ?, ?, ?)', clave, id, nombre, a); return true;
+  }
+  // Si el pedido está ocupado, sigue con el que ya tenía; si no tenía, el mismo con un número
+  nombrar(quiere, id) {
+    let n = limpiarNombre(quiere); if (!n || nombreFeo(n)) n = ''; if (n && this.reservar(n, id)) return { nombre: n };
+    const mio = [...this.sql.exec('SELECT nombre FROM nombres WHERE id = ?', id)][0]?.nombre; if (mio && this.reservar(mio, id)) return { nombre: mio, ocupado: n || undefined };
+    if (n) for (let i = 2; i < 100; i++) { const v = `${[...n].slice(0, LARGO_NOMBRE - 1 - String(i).length).join('').trim()} ${i}`; if (!nombreFeo(v) && this.reservar(v, id)) return { nombre: v, ocupado: n }; }
+    for (;;) { const v = inventarNombre(); if (this.reservar(v, id)) return { nombre: v, ocupado: n || undefined }; }
+  }
   hola(ws, o) {
     if (!/^[0-9a-f]{32}$/.test(o.id) || !/^[\w-]{1,40}$/.test(o.mapa) || !/^[a-z0-9]{0,8}$/.test(o.sala ?? '')) return;
-    let nombre = limpiarNombre(o.nombre); if (!nombre || nombreFeo(nombre)) nombre = inventarNombre();
+    const { nombre, ocupado } = this.nombrar(o.nombre, o.id);
     const aspecto = sanear(o.aspecto), clave = `${o.mapa}|${o.sala ?? ''}|`, antes = this.gente.get(ws);
     let d = antes;
     if (antes && antes.g.startsWith(clave) && antes.id === o.id) Object.assign(d, { nombre, aspecto });
@@ -102,7 +130,7 @@ export class Mundo extends DurableObject {
     }
     ws.serializeAttachment(d);
     this.avisar(d.g, ws, { t: 'entra', n: d.n, nombre, aspecto });
-    this.mandar(ws, { t: 'sala', nombre, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
+    this.mandar(ws, { t: 'sala', nombre, ocupado, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
     this.contarOjos(d.g, d.n);
     // Un cambio de nombre también se ve en las tablas de ese día
     if (this.mapaVale(o.mapa)) for (const k of clavesDe(partes(o.mapa).dia)) {
@@ -133,6 +161,16 @@ export class Mundo extends DurableObject {
     if (c.f < 1 || c.x === x && a - c.cuando < 15e3) return this.mandar(ws, { t: 'freno' });
     c.f--; c.x = x; c.cuando = a; const m = { t: 'chat', n: d.n, nombre: d.nombre, x };
     this.avisar(d.g, ws, m); this.mandar(ws, { ...m, yo: 1 });
+  }
+
+  // ---------- Mapas ----------
+  // La semilla se inventa la primera vez que alguien pide el mapa, nunca antes de que abra. null: todavía no abrió
+  semilla(k) {
+    if (comienza(k) < CON_SEMILLA) return ''; if (this.env.PRUEBAS !== 'si' && comienza(k) > Date.now()) return null;
+    const hay = [...this.sql.exec('SELECT semilla FROM semillas WHERE mapa = ?', k)][0]; if (hay) return hay.semilla;
+    const yaCorrido = [...this.sql.exec('SELECT 1 FROM carreras WHERE fecha = ? LIMIT 1', k)].length; // si ya tiene tiempos de antes de que hubiera semillas, no se cambia
+    const s = yaCorrido ? '' : [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    this.sql.exec('INSERT INTO semillas VALUES (?, ?)', k, s); return s;
   }
 
   // ---------- Ranking ----------
@@ -176,7 +214,7 @@ export class Mundo extends DurableObject {
     const mapa = o.mapa, no = (motivo) => this.mandar(ws, { t: 'rechazo', motivo, mapa });
     if (!this.mapaVale(mapa)) return no('fecha');
     if (typeof o.datos !== 'string') return no('datos');
-    let mundo = this.mundos.get(mapa); if (!mundo) { if (this.mundos.size >= 4) this.mundos.clear(); this.mundos.set(mapa, mundo = generar(mapa + '/0')); }
+    let mundo = this.mundos.get(mapa); if (!mundo) { if (this.mundos.size >= 4) this.mundos.clear(); this.mundos.set(mapa, mundo = mundoDe(mapa, this.semilla(mapa))); }
     const c = repetir(mundo, o.datos); if (!c) return no('datos');
     const t = this.tabla(mapa), viejo = t.findIndex((x) => x.id === d.id), mejora = viejo < 0 || c.tics < t[viejo].tics;
     if (mejora) {

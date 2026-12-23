@@ -7,14 +7,19 @@ import { TEMAS, NOMBRES } from './temas.js';
 const PRIMER_DIA = Date.UTC(2026, 11, 23), SAL = 's193'; // SAL: elegida para que el primer día siga empezando en el cañón
 
 export const MAPAS = 4, TURNO = 864e5 / MAPAS;
-export const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10), fechaHoy = () => fechaDe(Date.now());
+// El reloj del servidor manda: el de la computadora puede estar mal
+let desfase = 0; export const ahora = () => Date.now() + desfase, ajustarReloj = (ms) => { desfase = ms - Date.now(); };
+export const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10), fechaHoy = () => fechaDe(ahora());
 export const claveDe = (dia, n) => (n > 1 ? `${dia}-${n}` : dia), clavesDe = (dia) => Array.from({ length: MAPAS }, (_, i) => claveDe(dia, i + 1));
-export const claveEn = (ms) => claveDe(fechaDe(ms), Math.floor(ms % 864e5 / TURNO) + 1), claveActual = () => claveEn(Date.now());
+export const claveEn = (ms) => claveDe(fechaDe(ms), Math.floor(ms % 864e5 / TURNO) + 1), claveActual = () => claveEn(ahora());
 // Día y número de un mapa diario, o null si la clave es de un mapa al azar
 export function partes(clave) {
   const m = /^(\d{4}-\d{2}-\d{2})(?:-([2-4]))?$/.exec(clave), t = m && Date.parse(m[1] + 'T00:00:00Z');
   return m && !isNaN(t) && fechaDe(t) === m[1] ? { dia: m[1], n: Number(m[2] || 1) } : null;
 }
+// Desde este momento, el recorrido depende además de una semilla que el servidor inventa cuando el mapa abre.
+// Así nadie puede calcular antes un mapa, ni con este código. La temática sí se sabe por la fecha.
+export const CON_SEMILLA = Date.UTC(2026, 11, 24);
 export const comienza = (clave) => { const p = partes(clave); return Date.parse(p.dia + 'T00:00:00Z') + (p.n - 1) * TURNO; };
 export const numeroDia = (f) => Math.round((Date.parse(f.slice(0, 10) + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
 
@@ -83,7 +88,7 @@ export function temaDe(clave) {
 }
 
 export function generar(semilla) {
-  const tema = temaDe(semilla.split('/')[0]), T = TEMAS[tema];
+  const tema = temaDe(semilla.split(/[~/]/)[0]), T = TEMAS[tema];
   const r = azar(semilla), entre = (a, b) => a + (b - a) * r();
   let pts = null;
   while (!pts) pts = trazar(r, T);
@@ -209,11 +214,14 @@ export function correrBot(mundo, ancho = 3) {
 export const foto = (e) => [e.x, e.y, e.z, e.gancho ? [e.gancho.x, e.gancho.y, e.gancho.z] : 0]
   .map((v) => Array.isArray(v) ? v.map((n) => +n.toFixed(1)) : +(+v).toFixed(2));
 
-// clave: la de un mapa diario o cualquier texto
-export function mapaDelDia(clave) {
-  for (let i = 0; i < 60; i++) {
-    const mundo = generar(`${clave}/${i}`);
-    const bot = correrBot(mundo);
+// El mapa sin el bot: es lo que usa el servidor para repetir las carreras
+export const mundoDe = (clave, semilla) => generar(`${clave}${semilla ? '~' + semilla : ''}/0`);
+// clave: la de un mapa diario o cualquier texto. Los diarios tienen un solo recorrido, el que conoce el servidor:
+// si el bot no llega, prueba con más jugadas en vez de cambiarlo
+export function mapaDelDia(clave, semilla = '') {
+  const diario = !!partes(clave);
+  for (let i = 0; i < (diario ? 5 : 60); i++) {
+    const mundo = diario ? mundoDe(clave, semilla) : generar(`${clave}/${i}`), bot = correrBot(mundo, diario ? 3 * (i + 1) ** 2 : 3);
     if (bot.termino) return { ...mundo, fecha: clave, intento: i, bot };
   }
   throw new Error('No se encontró un mapa posible para ' + clave);
