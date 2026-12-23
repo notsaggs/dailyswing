@@ -38,7 +38,7 @@
 
 <div id="botones"><button id="volver" data-es="Volver al aro">Back to ring</button><button id="pausar" data-es="Pausa">Pause</button></div>
 
-<div id="saltos"><button id="b-salto" data-es="Saltar">Jump</button><button id="b-dash">Dash</button></div>
+<div id="saltos"><button id="b-gesto" data-es="Gesto">Emote</button><button id="b-salto" data-es="Saltar">Jump</button><button id="b-dash">Dash</button></div>
 
 <main id="menu">
   <h1>Dailyswing</h1>
@@ -84,6 +84,7 @@
     <dt data-es="Ratón">Mouse</dt><dd data-es="Mirar. Con W, doblas hacia donde miras">Look. Holding W turns you that way</dd>
     <dt data-es="A y D">A and D</dt><dd data-es="Inclinarte a los lados">Lean sideways</dd>
     <dt>S</dt><dd data-es="Frenar">Brake</dd>
+    <dt data-es="1 a 4, o E">1 to 4, or E</dt><dd data-es="Animaciones. Con E eliges en la rueda">Emotes. Hold E for the wheel</dd>
     <dt>Q</dt><dd data-es="Volver al último aro">Back to the last ring</dd>
     <dt>R</dt><dd data-es="Empezar de nuevo">Restart</dd>
   </dl>
@@ -103,10 +104,12 @@
   <p id="puesto" role="status"></p>
   <p id="detalle"></p>
   <button id="otra" class="boton" data-es="Correr otra vez">Race again</button>
-  <p class="enlaces"><button id="copiar" class="enlace">Copy result</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
+  <p class="enlaces"><button id="copiar" class="enlace">Copy result</button><button id="ir-gesto" class="enlace" data-es="Animaciones">Emotes</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
 </section>
 
-<div id="arriba"><a href="https://ko-fi.com/notsag" target="_blank" rel="noopener" data-es="Apoyar">Support</a><a href="https://discord.gg/9QepnaBfKx" target="_blank" rel="noopener">Discord</a><a href="https://github.com/notsagxyz" target="_blank" rel="noopener">GitHub</a><button id="idioma"></button><button id="sonido" aria-pressed="true">Sound: on</button></div>
+<div id="arriba"><a href="https://ko-fi.com/notsag" target="_blank" rel="noopener" data-es="Apoyar">Support</a><a href="https://discord.gg/9QepnaBfKx" target="_blank" rel="noopener">Discord</a><a href="https://github.com/notsaggs" target="_blank" rel="noopener">GitHub</a><button id="idioma"></button><button id="sonido" aria-pressed="true">Sound: on</button></div>
+<div id="rueda" role="group" aria-label="Emotes" data-es-label="Animaciones" hidden></div>
+<div id="logro" role="status" hidden><i data-es="Logro">Achievement</i><b></b><span></span></div>
 <p id="error" role="alert"></p>
 <script type="module" src="src/main.js" onerror="document.getElementById('paso').textContent = 'The game could not load. Check your connection and reload the page.'"></script>
 </body>

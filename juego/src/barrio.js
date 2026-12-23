@@ -4,6 +4,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { azar } from './mapa.js';
 import { crearEfectos } from './efectos.js';
 import { crearNubes, RUIDO } from './nubes.js';
+import { crearVisibles, PARTES_CASA } from './visible.js';
 import { ESTILOS, crearPlanta } from './estilos.js';
 import { T } from './idioma.js';
 
@@ -20,7 +21,7 @@ export function crearEscena(mundo, lienzo) {
   const sol = new THREE.DirectionalLight(L.sol, noche ? 2.6 : 4.3); esc.add(sol, sol.target);
   const relleno = new THREE.DirectionalLight(col(L.sombra).lerp(col('#ffffff'), 0.3), 0.75); relleno.position.set(-dirSol.x, 0.5, -dirSol.z); esc.add(relleno);
   sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -0.0005; sol.shadow.normalBias = 0.35;
-  Object.assign(sol.shadow.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 10, far: 420 });
+  Object.assign(sol.shadow.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 10, far: 420 }); sol.shadow.camera.layers.enable(1);
   const u = { uT: { value: 0 }, uCam: { value: cam.position }, uAlto: { value: col(L.alto) }, uMedio: { value: col(L.medio) }, uBajo: { value: col(L.bajo) }, uSol: { value: col(L.sol) }, uDir: { value: dirSol }, uNube: { value: col(L.nube) }, uSombra: { value: col(L.sombra) }, uNiebla: { value: niebla } };
   const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), Y = v3(0, 1, 0);
   const matriz = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(v3(x, y, z), q0.setFromAxisAngle(Y, ry), v3(sx, sy, sz));
@@ -41,20 +42,13 @@ export function crearEscena(mundo, lienzo) {
         c += uSol * smoothstep(${noche ? '.9965, .9969' : '.9982, .9988'}, s) * ${noche ? '(1.9 - .5 * fbm(d.xy * 40.))' : '9.'};
         gl_FragColor = vec4(c, 1.); }`,
   }));
-  domo.frustumCulled = false; domo.renderOrder = -1; esc.add(domo);
+  domo.frustumCulled = false; domo.renderOrder = 9; // al final de lo opaco: solo se pinta donde se ve
+  esc.add(domo);
   const nubes = crearNubes(esc, mundo, u, r);
 
   const pintar = (geo, c) => { const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count, k = col(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   const lam = (o = {}) => new THREE.MeshLambertMaterial(o);
-  // Se reparten en manzanas: lo que no se ve o queda lejos no se dibuja. detalle: 0 siempre, 1 cercano, 2 solo en gráficos medios y altos
-  const manzanas = [];
-  const muchas = (geo, mat, lista, { proyecta = true, recibe = true, detalle = 0 } = {}) => {
-    const celdas = new Map(); for (const l of lista) { const k = Math.floor(l.m.elements[12] / 110) + ',' + Math.floor(l.m.elements[14] / 110); if (!celdas.has(k)) celdas.set(k, []); celdas.get(k).push(l); }
-    for (const c of celdas.values()) {
-      const m = new THREE.InstancedMesh(geo, mat, c.length); c.forEach((l, i) => { m.setMatrixAt(i, l.m); if (l.c) m.setColorAt(i, col(l.c)); });
-      m.computeBoundingSphere(); m.castShadow = proyecta; m.receiveShadow = recibe; esc.add(m); manzanas.push({ m, detalle });
-    }
-  };
+  let vis = null; const muchas = (...o) => vis.sumar(...o);
   const deforma = (geo, k, f = 1.7) => { const p = geo.attributes.position, v = v3(0, 0, 0); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 1 + k * (Math.sin(v.x * 3.1 * f + 1) * Math.sin(v.y * 2.7 * f + 2) * Math.sin(v.z * 3.3 * f + 3)); p.setXYZ(i, v.x * n, v.y * n, v.z * n); } geo.computeVertexNormals(); return geo; };
 
   // ---------- Casas ----------
@@ -65,8 +59,7 @@ export function crearEscena(mundo, lienzo) {
   }
   const N = casas.length, tam = new Float32Array(N * 3), c1 = tam.slice(), c2 = tam.slice(), sem = new Float32Array(N * 2);
   casas.forEach((c, i) => { tam.set([c.hx, c.hy, c.hz], i * 3); sem.set([r() * 40, c.tipo === 'terraza' || c.tipo === 'salida' ? 1 : 0], i * 2); const a = elegir(F); let b; do b = elegir(E.neon || F); while (b === a); col(a).toArray(c1, i * 3); col(b).toArray(c2, i * 3); });
-  const caja = new THREE.BoxGeometry(1, 1, 1);
-  [['aTam', tam, 3], ['aC1', c1, 3], ['aC2', c2, 3], ['aSem', sem, 2]].forEach(([n, a, k]) => caja.setAttribute(n, new THREE.InstancedBufferAttribute(a, k)));
+  vis = crearVisibles(esc, casas); const de = (i, parte) => i * PARTES_CASA + parte;
   const matCasa = lam();
   matCasa.onBeforeCompile = (s) => {
     s.vertexShader = 'attribute vec3 aTam, aC1, aC2; attribute vec2 aSem; varying vec3 vL; flat varying vec3 vCara, vC1, vC2, vTam; flat varying vec2 vS;\n' +
@@ -77,8 +70,7 @@ export function crearEscena(mundo, lienzo) {
       if (vCara.y > .5) { ${E.techo} } else if (vCara.y < -.5) c = vec3(.2, .13, .12); else { ${E.pared} }
       diffuseColor.rgb = c;`);
   };
-  const barrio = new THREE.InstancedMesh(caja, matCasa, N); casas.forEach((c, i) => barrio.setMatrixAt(i, matriz(c.x, c.y, c.z, 0, c.hx * 2, c.hy * 2, c.hz * 2)));
-  barrio.frustumCulled = false; barrio.castShadow = barrio.receiveShadow = true; esc.add(barrio);
+  muchas(new THREE.BoxGeometry(1, 1, 1), matCasa, casas.map((c, i) => ({ g: de(i, 6), m: matriz(c.x, c.y, c.z, 0, c.hx * 2, c.hy * 2, c.hz * 2) })), { aire: 0, extra: { aTam: { datos: tam, k: 3 }, aC1: { datos: c1, k: 3 }, aC2: { datos: c2, k: 3 }, aSem: { datos: sem, k: 2 } } });
 
   // Isla de tierra y pasto debajo de cada casa
   const isla = new THREE.CylinderGeometry(1, 1, 1, 14, 6), pI = isla.attributes.position, cI = new Float32Array(pI.count * 3);
@@ -88,37 +80,37 @@ export function crearEscena(mundo, lienzo) {
     pI.setXYZ(i, Math.cos(a) * k, pI.getY(i), Math.sin(a) * k); col(E.isla[t < 0.02 ? 0 : t < 0.2 ? 1 : t < 0.55 ? 2 : 3]).toArray(cI, i * 3);
   }
   isla.setAttribute('color', new THREE.BufferAttribute(cI, 3)); isla.computeVertexNormals();
-  muchas(isla, lam({ vertexColors: true, flatShading: true }), casas.map((c) => { const h = Math.min(c.hx, c.hz) * entre(1.5, 2.6); return { m: matriz(c.x, c.y - c.hy + 0.5 - h / 2, c.z, 0, c.hx * 1.24, h, c.hz * 1.24) }; }));
+  muchas(isla, lam({ vertexColors: true, flatShading: true }), casas.map((c, i) => { const h = Math.min(c.hx, c.hz) * entre(1.5, 2.6); return { g: de(i, 5), m: matriz(c.x, c.y - c.hy + 0.5 - h / 2, c.z, 0, c.hx * 1.24, h, c.hz * 1.24) }; }));
 
   // ---------- Detalles sobre las casas ----------
   const caj = (w, h, d, x, y, z, c) => pintar(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
-  const hojaG = (s, x, y, z, c) => pintar(deforma(new THREE.IcosahedronGeometry(s, 1), 0.2).translate(x, y, z), c);
+  const hojaG = (s, x, y, z, c, fino = 1) => pintar(deforma(new THREE.IcosahedronGeometry(s, fino), 0.2).translate(x, y, z), c);
   const barrotes = Array.from({ length: 8 }, (_, i) => caj(0.05, 0.85, 0.05, -1.12 + i * 0.32, 0.5, 1.08, '#3a2f45'));
-  const balcon = mergeGeometries([caj(2.5, 0.16, 1.2, 0, 0, 0.58, '#f3dfc2'), caj(2.5, 0.07, 0.07, 0, 0.95, 1.08, '#3a2f45'), caj(0.06, 0.07, 1.1, -1.18, 0.95, 0.55, '#3a2f45'), caj(0.06, 0.07, 1.1, 1.18, 0.95, 0.55, '#3a2f45'), ...barrotes,
-    caj(1.5, 0.26, 0.28, 0, 0.2, 1.28, '#c25f3c'), hojaG(0.28, -0.5, 0.45, 1.3, '#5f9a4a'), hojaG(0.32, 0, 0.48, 1.32, '#6fae52'), hojaG(0.27, 0.5, 0.44, 1.3, '#5f9a4a'), hojaG(0.12, -0.25, 0.68, 1.42, '#ff7d8f'), hojaG(0.12, 0.3, 0.66, 1.44, '#ffd0dc')]);
+  const balconDe = (fino) => mergeGeometries([caj(2.5, 0.16, 1.2, 0, 0, 0.58, '#f3dfc2'), caj(2.5, 0.07, 0.07, 0, 0.95, 1.08, '#3a2f45'), caj(0.06, 0.07, 1.1, -1.18, 0.95, 0.55, '#3a2f45'), caj(0.06, 0.07, 1.1, 1.18, 0.95, 0.55, '#3a2f45'), ...barrotes,
+    caj(1.5, 0.26, 0.28, 0, 0.2, 1.28, '#c25f3c'), hojaG(0.28, -0.5, 0.45, 1.3, '#5f9a4a', fino), hojaG(0.32, 0, 0.48, 1.32, '#6fae52', fino), hojaG(0.27, 0.5, 0.44, 1.3, '#5f9a4a', fino), hojaG(0.12, -0.25, 0.68, 1.42, '#ff7d8f', fino), hojaG(0.12, 0.3, 0.66, 1.44, '#ffd0dc', fino)]);
   const toldo = mergeGeometries(Array.from({ length: 6 }, (_, i) => pintar(new THREE.BoxGeometry(0.42, 0.07, 1.3).rotateX(0.55).translate(-1.05 + i * 0.42, 0, 0.55), i % 2 ? '#ffffff' : '#8a8a8a')));
   const balcones = [], toldos = [], tanques = [], troncos = [], copas = [], matas = [], techos = [], capas = [], carteles = [], tropa = E.balcones || E.toldos || E.carteles, planta = crearPlanta(E.planta, pintar, deforma);
-  const arbol = (x, y, z, s, c) => { const a = r() * 6.28; troncos.push({ m: matriz(x, y + 0.9 * s, z, a, s) }); copas.push({ c, m: matriz(x, y + 2.7 * s, z, a, s * entre(0.9, 1.15)) }); };
-  for (const c of casas) {
+  const arbol = (g, x, y, z, s, c) => { const a = r() * 6.28; troncos.push({ g, m: matriz(x, y + 0.9 * s, z, a, s) }); copas.push({ g, c, m: matriz(x, y + 2.7 * s, z, a, s * entre(0.9, 1.15)) }); };
+  for (const [ic, c] of casas.entries()) {
     const top = c.y + c.hy, verde = c.tipo === 'terraza' || c.tipo === 'salida';
     if (!verde && tropa) for (const [lx, sg] of [[false, 1], [false, -1], [true, 1], [true, -1]]) {
       const w = lx ? c.hz : c.hx, n = Math.floor(2 * w / 3.9), an = 2 * w / n, pisos = Math.floor((c.hy * 2 - 4.6) / 4.4);
       for (let p = 0; p < pisos; p++) for (let id = 0; id < n; id++) {
         const k = r(); if (k > (c.tipo === 'fondo' ? 0.1 : Math.max(E.toldos, E.balcones, E.carteles || 0))) continue;
         const s = (id + 0.5) * an - w, y = top - p * 4.4, ry = lx ? sg * Math.PI / 2 : sg > 0 ? 0 : Math.PI, f = sg * (lx ? c.hx : c.hz);
-        const px = c.x + (lx ? f : s), pz = c.z + (lx ? s : f);
-        if (E.carteles) carteles.push({ c: elegir(E.neon), m: matriz(px, y - 4, pz, ry, 1, entre(0.8, 1.5), 1) }); else if (k < E.balcones) balcones.push({ m: matriz(px, y - 3.72, pz, ry) }); else toldos.push({ c: elegir(F), m: matriz(px, y - 0.95, pz, ry) });
+        const px = c.x + (lx ? f : s), pz = c.z + (lx ? s : f), g = de(ic, (lx ? 0 : 2) + (sg > 0 ? 1 : 0));
+        if (E.carteles) carteles.push({ g, c: elegir(E.neon), m: matriz(px, y - 4, pz, ry, 1, entre(0.8, 1.5), 1) }); else if (k < E.balcones) balcones.push({ g, m: matriz(px, y - 3.72, pz, ry) }); else toldos.push({ g, c: elegir(F), m: matriz(px, y - 0.95, pz, ry) });
       }
     }
-    if (c.tipo === 'fondo' && E.capas) { let y = top; for (const k of [0.76, 0.5, 0.26]) { const h = Math.min(c.hx, c.hz) * entre(0.45, 0.8); capas.push({ c: elegir(E.capas), m: matriz(c.x, y + h / 2, c.z, 0, c.hx * 2 * k, h, c.hz * 2 * k) }); y += h; } }
-    else if (c.tipo === 'fondo' && r() < 0.65) { const k = E.tejadoAlto || 1; techos.push({ c: elegir(E.tejados), m: matriz(c.x, top + Math.min(c.hx, c.hz) * 0.38 * k, c.z, 0, c.hx * 2.2, Math.min(c.hx, c.hz) * 0.8 * k, c.hz * 2.2) }); }
+    if (c.tipo === 'fondo' && E.capas) { let y = top; for (const k of [0.76, 0.5, 0.26]) { const h = Math.min(c.hx, c.hz) * entre(0.45, 0.8); capas.push({ g: de(ic, 4), c: elegir(E.capas), m: matriz(c.x, y + h / 2, c.z, 0, c.hx * 2 * k, h, c.hz * 2 * k) }); y += h; } }
+    else if (c.tipo === 'fondo' && r() < 0.65) { const k = E.tejadoAlto || 1; techos.push({ g: de(ic, 4), c: elegir(E.tejados), m: matriz(c.x, top + Math.min(c.hx, c.hz) * 0.38 * k, c.z, 0, c.hx * 2.2, Math.min(c.hx, c.hz) * 0.8 * k, c.hz * 2.2) }); }
     else if (!verde) {
-      if (r() < E.tanques) tanques.push({ c: elegir(['#f1e6d2', '#5e93b8', '#cf6b48']), m: matriz(c.x + entre(-0.5, 0.5) * c.hx, top + 1.2, c.z + entre(-0.5, 0.5) * c.hz) });
-      if (r() < E.arboles) arbol(c.x + entre(-0.55, 0.55) * c.hx, top, c.z + entre(-0.55, 0.55) * c.hz, entre(0.8, 1.2), elegir(HOJAS));
-    } else for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (c.tipo === 'salida' ? az > 0 : r() < 0.7) arbol(c.x + ax * (c.hx - 1.8), top, c.z + az * (c.hz - 1.8), entre(1.1, 1.6), elegir(HOJAS));
-    for (let i = 0; i < (c.tipo === 'fondo' ? 2 : 6); i++) { const lx = r() < 0.5, s = r() < 0.5 ? -1 : 1; matas.push({ c: elegir(E.matas), m: matriz(c.x + (lx ? s * c.hx * 1.13 : entre(-1, 1) * c.hx), c.y - c.hy + 0.75, c.z + (lx ? entre(-1, 1) * c.hz : s * c.hz * 1.13), r() * 6, entre(0.6, 1.3)) }); }
+      if (r() < E.tanques) tanques.push({ g: de(ic, 4), c: elegir(['#f1e6d2', '#5e93b8', '#cf6b48']), m: matriz(c.x + entre(-0.5, 0.5) * c.hx, top + 1.2, c.z + entre(-0.5, 0.5) * c.hz) });
+      if (r() < E.arboles) arbol(de(ic, 4), c.x + entre(-0.55, 0.55) * c.hx, top, c.z + entre(-0.55, 0.55) * c.hz, entre(0.8, 1.2), elegir(HOJAS));
+    } else for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (c.tipo === 'salida' ? az > 0 : r() < 0.7) arbol(de(ic, 4), c.x + ax * (c.hx - 1.8), top, c.z + az * (c.hz - 1.8), entre(1.1, 1.6), elegir(HOJAS));
+    for (let i = 0; i < (c.tipo === 'fondo' ? 2 : 6); i++) { const lx = r() < 0.5, s = r() < 0.5 ? -1 : 1; matas.push({ g: de(ic, 5), c: elegir(E.matas), m: matriz(c.x + (lx ? s * c.hx * 1.13 : entre(-1, 1) * c.hx), c.y - c.hy + 0.75, c.z + (lx ? entre(-1, 1) * c.hz : s * c.hz * 1.13), r() * 6, entre(0.6, 1.3)) }); }
   }
-  muchas(balcon, lam({ vertexColors: true }), balcones, { detalle: 2 }); muchas(toldo, lam({ vertexColors: true }), toldos, { detalle: 1 });
+  muchas(balconDe(1), lam({ vertexColors: true }), balcones, { detalle: 2, lejana: balconDe(0) }); muchas(toldo, lam({ vertexColors: true }), toldos, { detalle: 1 });
   muchas(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4), lam({ flatShading: true }), techos);
   muchas(mergeGeometries([new THREE.CylinderGeometry(1.1, 1.1, 1.9, 16), new THREE.ConeGeometry(1.25, 0.6, 16).translate(0, 1.2, 0)]), lam(), tanques, { detalle: 1 });
   if (planta.tronco) muchas(planta.tronco, lam({ color: planta.color }), troncos);
@@ -127,7 +119,7 @@ export function crearEscena(mundo, lienzo) {
   if (carteles.length) { const l = (w, h, y, z) => pintar(new THREE.BoxGeometry(0.34, h, w).translate(0, y, 1 + z), '#ffffff');
     muchas(mergeGeometries([pintar(new THREE.BoxGeometry(0.26, 5.4, 1.7).translate(0, 0, 1), '#14122e'), l(1, 0.22, 2.1, 0), l(0.22, 0.9, 1.55, -0.4), l(1, 0.22, 0.75, 0), l(0.22, 1, 0.1, 0.35), l(0.9, 0.22, -0.55, 0), l(0.22, 0.9, -1.15, -0.3), l(1, 0.22, -1.75, 0), l(0.3, 0.3, -2.25, 0.2)]), new THREE.MeshBasicMaterial({ vertexColors: true, color: col('#ffffff').multiplyScalar(2.1) }), carteles, { proyecta: false, detalle: 1 }); }
   const mece = (m) => { m.onBeforeCompile = (s) => { s.uniforms.uT = u.uT; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz += sin(uT * 1.7 + instanceMatrix[3].x * .3 + position.y) * .03 * (position.y + 1.);'); }; return m; };
-  muchas(planta.copa, mece(lam({ vertexColors: !!planta.pintada, side: planta.dosLados ? THREE.DoubleSide : THREE.FrontSide })), copas);
+  muchas(planta.copa, mece(lam({ vertexColors: !!planta.pintada, side: planta.dosLados ? THREE.DoubleSide : THREE.FrontSide })), copas, { aire: 0.5 });
   muchas(deforma(new THREE.SphereGeometry(1, 8, 6), 0.2), lam(), matas, { proyecta: false, detalle: 2 });
 
   // Ropa tendida y guirnaldas de luces entre vecinos
@@ -144,15 +136,15 @@ export function crearEscena(mundo, lienzo) {
       let ant = pt(ta); for (let n = 1; n <= 10; n++) { const s = pt(ta + (tb - ta) * n / 10); sogas.push(ant, s); ant = s; }
       for (let m = 0.9; m < largo - 0.6; m += luces ? 1.25 : entre(1.4, 2.2)) {
         const p = pt(ta + m / d);
-        if (luces) { if (E.luz) focos.push({ m: matriz(p.x, p.y - (E.grandes ? 0.45 : 0.18), p.z, 0, E.grandes ? 0.38 : 0.17) }); }
-        else if (E.ropa) ropa.push({ c: elegir([...F, '#ffffff', '#ffffff']), m: matriz(p.x, p.y, p.z, Math.atan2(-dz, dx), E.banderines ? 0.8 : entre(0.9, 1.4), E.banderines ? 0.9 : entre(1.1, 2), 1) });
+        if (luces) { if (E.luz) focos.push({ g: `s${i},${j},${k}`, m: matriz(p.x, p.y - (E.grandes ? 0.45 : 0.18), p.z, 0, E.grandes ? 0.38 : 0.17) }); }
+        else if (E.ropa) ropa.push({ g: `s${i},${j},${k}`, c: elegir([...F, '#ffffff', '#ffffff']), m: matriz(p.x, p.y, p.z, Math.atan2(-dz, dx), E.banderines ? 0.8 : entre(0.9, 1.4), E.banderines ? 0.9 : entre(1.1, 2), 1) });
       }
     }
   }
   const matRopa = lam({ side: THREE.DoubleSide });
   matRopa.onBeforeCompile = (s) => { s.uniforms.uT = u.uT; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += sin(uT * 2.4 + instanceMatrix[3].x + position.y * 2.) * .35 * -position.y;'); };
-  muchas(new THREE.PlaneGeometry(1, 1, 1, 4).translate(0, -0.5, 0), matRopa, ropa, { proyecta: false, detalle: 1 });
-  muchas(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: col(E.luz || '#ffc36b').multiplyScalar(E.grandes ? 2 : 3.2) }), focos, { proyecta: false, recibe: false, detalle: 1 });
+  muchas(new THREE.PlaneGeometry(1, 1, 1, 4).translate(0, -0.5, 0), matRopa, ropa, { proyecta: false, detalle: 1, aire: 0.9 });
+  muchas(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: col(E.luz || '#ffc36b').multiplyScalar(E.grandes ? 2 : 3.2) }), focos, { proyecta: false, recibe: false, detalle: 1, lejana: new THREE.IcosahedronGeometry(1, 1) });
   esc.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(sogas), new THREE.LineBasicMaterial({ color: E.soga })));
 
   // Pétalos y polvo en el aire: dan referencia de velocidad cerca de la cámara
@@ -170,9 +162,9 @@ export function crearEscena(mundo, lienzo) {
   const gajos = (k) => mergeGeometries(Array.from({ length: 6 }, (_, i) => new THREE.LatheGeometry(perfil, 4, (i * 2 + k) * Math.PI / 6, Math.PI / 6)));
   const colG = ['#e8503a', '#2f8f9a', '#f0a531', '#d9628b', '#4a6fc0'], pos = (g, y = 0) => matriz(g.x, g.y + y, g.z), tintes = mundo.globos.map(() => elegir(colG));
   const seda = () => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: noche ? '#ff9a4a' : L.sol, emissiveIntensity: noche ? 0.42 : 0.16 });
-  muchas(gajos(0), seda(), mundo.globos.map((g, i) => ({ c: tintes[i], m: pos(g, 2.3) }))); muchas(gajos(1), seda(), mundo.globos.map((g) => ({ c: '#fff0d6', m: pos(g, 2.3) })));
-  muchas(mergeGeometries([0, 1, 2, 3].map((i) => new THREE.CylinderGeometry(0.035, 0.035, 1.6, 4).rotateZ(0.25).translate(0.6, 1.55, 0).rotateY(i * Math.PI / 2))), lam({ color: '#4a3550' }), mundo.globos.map((g) => ({ m: pos(g) })));
-  muchas(new THREE.TorusGeometry(0.85, 0.17, 10, 28), new THREE.MeshBasicMaterial({ color: col('#ffbe4d').multiplyScalar(1.9) }), mundo.globos.map((g) => ({ m: pos(g) })), { recibe: false });
+  muchas(gajos(0), seda(), mundo.globos.map((g, i) => ({ g: 'g' + i, c: tintes[i], m: pos(g, 2.3) }))); muchas(gajos(1), seda(), mundo.globos.map((g, i) => ({ g: 'g' + i, c: '#fff0d6', m: pos(g, 2.3) })));
+  muchas(mergeGeometries([0, 1, 2, 3].map((i) => new THREE.CylinderGeometry(0.035, 0.035, 1.6, 4).rotateZ(0.25).translate(0.6, 1.55, 0).rotateY(i * Math.PI / 2))), lam({ color: '#4a3550' }), mundo.globos.map((g, i) => ({ g: 'g' + i, m: pos(g) })));
+  muchas(new THREE.TorusGeometry(0.85, 0.17, 10, 28), new THREE.MeshBasicMaterial({ color: col('#ffbe4d').multiplyScalar(1.9) }), mundo.globos.map((g, i) => ({ g: 'g' + i, m: pos(g) })), { recibe: false });
 
   // ---------- Aros ----------
   const aros = mundo.aros.map((a) => {
@@ -192,8 +184,6 @@ export function crearEscena(mundo, lienzo) {
 
   // ---------- Señales y partículas ----------
   const marca = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 36), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, fog: false })); marca.renderOrder = 5; esc.add(marca);
-  const camino = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 }), 20); camino.frustumCulled = false; camino.count = 0; camino.renderOrder = 4; esc.add(camino);
-  const trazar = (puntos, entra) => { camino.count = Math.min(20, puntos.length); camino.material.color.copy(entra ? VERDE : TENUE); for (let i = 0; i < camino.count; i++) camino.setMatrixAt(i, m4.makeTranslation(...puntos[i])); camino.instanceMatrix.needsUpdate = true; };
   const MAXP = 260, chispas = [], gC = new THREE.BufferGeometry(), cp = new Float32Array(MAXP * 3), cc = new Float32Array(MAXP * 4);
   gC.setAttribute('position', new THREE.BufferAttribute(cp, 3)); gC.setAttribute('aC', new THREE.BufferAttribute(cc, 4));
   const mC = new THREE.Points(gC, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -205,9 +195,9 @@ export function crearEscena(mundo, lienzo) {
 
   // ---------- Niveles de gráficos ----------
   const NIVELES = [
-    { nombre: 'low|bajo', escala: 0.62, tope: 1, sombra: 0, msaa: 0, blur: 5, rayos: false, mar: 90, marSimple: true, cumulos: 0, lejos: 95, petalos: 200 },
-    { nombre: 'medium|medio', escala: 0.85, tope: 1, sombra: 1024, msaa: 2, blur: 8, rayos: true, mar: 160, marSimple: false, cumulos: 0.5, lejos: 150, petalos: 400 },
-    { nombre: 'high|alto', escala: 1, tope: 1.5, sombra: 2048, msaa: 4, blur: 12, rayos: true, mar: 260, marSimple: false, cumulos: 1, lejos: 270, petalos: NP },
+    { nombre: 'low|bajo', escala: 0.62, tope: 1, sombra: 0, msaa: 0, blur: 5, rayos: false, mar: 90, marSimple: true, cumulos: 0, lejos: 170, petalos: 200 },
+    { nombre: 'medium|medio', escala: 0.85, tope: 1, sombra: 1024, msaa: 2, blur: 8, rayos: true, mar: 160, marSimple: false, cumulos: 0.5, lejos: 280, petalos: 400 },
+    { nombre: 'high|alto', escala: 1, tope: 1.5, sombra: 2048, msaa: 4, blur: 12, rayos: true, mar: 260, marSimple: false, cumulos: 1, lejos: 440, petalos: NP },
   ];
   const efectos = crearEfectos(render, esc, cam); let calidad = 1, lentos = 0, medidos = -90, nivel = 2, auto = true;
   const ajustar = () => {
@@ -217,7 +207,7 @@ export function crearEscena(mundo, lienzo) {
   function aplicar(n) {
     nivel = n; const o = NIVELES[n]; calidad = 1; medidos = -90; lentos = 0;
     sol.castShadow = o.sombra > 0; if (o.sombra && sol.shadow.mapSize.x !== o.sombra) { sol.shadow.mapSize.set(o.sombra, o.sombra); sol.shadow.map?.dispose(); sol.shadow.map = null; }
-    gP.setDrawRange(0, o.petalos); nubes.nivel(o); efectos.nivel(o); ajustar();
+    gP.setDrawRange(0, o.petalos); vis.nivel(n, o.lejos); nubes.nivel(o); efectos.nivel(o); ajustar();
   }
   // En automático se arranca según la placa de video y se baja si no llega
   function adivinar() {
@@ -238,7 +228,7 @@ export function crearEscena(mundo, lienzo) {
     for (let i = chispas.length - 1; i >= 0; i--) { const c = chispas[i]; c.t -= dt * 1.6 * c.m; c.p.addScaledVector(c.v, dt); c.v.multiplyScalar(Math.exp(-dt * 2)); if (c.t <= 0) chispas.splice(i, 1); }
     chispas.forEach((c, i) => { cp.set([c.p.x, c.p.y, c.p.z], i * 3); cc.set([c.k.r, c.k.g, c.k.b, c.t], i * 4); }); gC.setDrawRange(0, chispas.length); gC.attributes.position.needsUpdate = gC.attributes.aC.needsUpdate = true;
     if (tOnda < 1) { tOnda = Math.min(1, tOnda + dt * 2.2); onda.visible = tOnda < 1; onda.scale.setScalar(0.6 + tOnda * 6); onda.material.opacity = (1 - tOnda) ** 2; }
-    const lejos = NIVELES[nivel].lejos, cx = cam.position; for (const { m, detalle } of manzanas) if (detalle) m.visible = !(detalle === 2 && nivel === 0) && m.boundingSphere.center.distanceTo(cx) - m.boundingSphere.radius < lejos;
+    cam.updateMatrixWorld(); vis.calcular(cam);
     render.info.reset(); efectos.dibujar(dt, { dirSol, colSol: u.uSol.value, t, ...o });
     // Si no llega a unos 42 cuadros por segundo, baja un nivel; en el último, la resolución
     if (auto && o.medir) {
@@ -247,5 +237,5 @@ export function crearEscena(mundo, lienzo) {
     }
   }
   const info = () => `${T('graphics|gráficos')} ${T(NIVELES[nivel].nombre)}, ${render.domElement.width}×${render.domElement.height}`;
-  return { esc, cam, render, trazar, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel };
+  return { esc, cam, render, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

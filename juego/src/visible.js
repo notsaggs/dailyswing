@@ -1,0 +1,117 @@
+// Dibuja solo lo que se ve. En cada cuadro se descarta lo que queda fuera de la cámara o tapado por completo por una casa.
+// La prueba es exacta hacia el lado seguro: si una punta puede verse, se dibuja. Por eso nada aparece de golpe.
+// Las sombras van aparte, en la capa 1, porque algo tapado igual puede dar sombra sobre algo visible.
+import * as THREE from 'three';
+
+const TAPAN = 24; // cuántas casas, las que más ocupan en pantalla, se usan para tapar
+export const PARTES_CASA = 7; // cuatro paredes, techo, base y cuerpo
+
+export function crearVisibles(esc, casas) {
+  const grupos = new Map(), mallas = [], nuevos = [], uLim = { value: 1e4 }, uVe = { value: new THREE.Vector3() };
+  const caja = new THREE.Box3(), suma = new THREE.Matrix4();
+  // Nada de esto se mueve: no hace falta recalcular su posición en cada cuadro
+  const vistos = new THREE.Group(), sombras = new THREE.Group(); esc.add(vistos, sombras); vistos.updateMatrixWorld = sombras.updateMatrixWorld = () => {};
+  let lista = null, porCasa, sueltos, orden, estados, puestos, espera = 0, nivel = 2;
+
+  const malla = (geo, mat, n, conColor, extra, recibe) => {
+    if (extra) { geo = geo.clone(); for (const k in extra) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * extra[k].k), extra[k].k); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); } }
+    const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.receiveShadow = recibe; m.count = 0; m.visible = false;
+    if (conColor) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+    m.datos = [m.instanceMatrix, m.instanceColor, ...Object.values(geo.attributes).filter((a) => a.isInstancedBufferAttribute)].filter(Boolean); mallas.push(m); vistos.add(m); return m;
+  };
+  // Lo chico y lejano se achica hasta desaparecer, en vez de cortarse
+  const achicar = (mat) => {
+    if (mat.userData.achica) return; mat.userData.achica = true; const antes = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null;
+    mat.onBeforeCompile = (s, r) => { antes?.(s, r); s.uniforms.uLim = uLim; s.uniforms.uVe = uVe; s.vertexShader = 'uniform float uLim; uniform vec3 uVe;\n' + s.vertexShader.replace('#include <project_vertex>', 'transformed *= 1. - smoothstep(uLim * .72, uLim, distance(instanceMatrix[3].xyz, uVe));\n#include <project_vertex>'); };
+    mat.customProgramCacheKey = () => (antes || '') + 'achica';
+  };
+
+  // detalle: 0 siempre, 1 hasta cierta distancia, 2 además solo en gráficos medios y altos. lejana: versión liviana para más de 80 m y para las sombras
+  function sumar(geo, mat, cosas, { proyecta = true, recibe = true, detalle = 0, lejana = null, aire = 0.1, extra = null } = {}) {
+    if (!cosas.length) return;
+    if (detalle) achicar(mat); geo.computeBoundingBox();
+    const col = new THREE.Color(), conColor = cosas.some((c) => c.c), l = { detalle, A: malla(geo, mat, cosas.length, conColor, extra, recibe), B: lejana && malla(lejana, mat, cosas.length, conColor, extra, recibe) };
+    const porGrupo = new Map(); cosas.forEach((c, i) => { c.i = i; const k = c.g; if (!porGrupo.has(k)) porGrupo.set(k, []); porGrupo.get(k).push(c); });
+    for (const [k, cs] of porGrupo) {
+      let g = grupos.get(k); if (!g) grupos.set(k, g = { k, caja: new THREE.Box3(), partes: [] });
+      const m = new Float32Array(cs.length * 16), c = conColor && new Float32Array(cs.length * 3), x = extra && Object.fromEntries(Object.entries(extra).map(([n, e]) => [n, new Float32Array(cs.length * e.k)]));
+      cs.forEach((o, i) => { o.m.toArray(m, i * 16); if (c) col.set(o.c || '#ffffff').toArray(c, i * 3); if (x) for (const n in x) x[n].set(extra[n].datos.subarray(o.i * extra[n].k, (o.i + 1) * extra[n].k), i * extra[n].k); g.caja.union(caja.copy(geo.boundingBox).applyMatrix4(o.m).expandByScalar(aire)); });
+      g.partes.push({ l, m, c, x, n: cs.length });
+    }
+    if (proyecta) { // en manzanas quietas: el sol recorta las que no le tocan
+      const manzanas = new Map(); for (const c of cosas) { const k = Math.floor(c.m.elements[12] / 110) + ',' + Math.floor(c.m.elements[14] / 110); if (!manzanas.has(k)) manzanas.set(k, []); manzanas.get(k).push(c); }
+      for (const cs of manzanas.values()) { const s = new THREE.InstancedMesh(lejana || geo, mat, cs.length); cs.forEach((c, i) => s.setMatrixAt(i, c.m)); s.computeBoundingSphere(); s.castShadow = true; s.layers.set(1); sombras.add(s); }
+    }
+  }
+
+  function cerrar() {
+    const G = [...grupos.values()], de = (g) => (typeof g.k === 'number' ? Math.floor(g.k / PARTES_CASA) : -1); lista = G; G.forEach((g, i) => { g.i = i; });
+    porCasa = casas.map((c, i) => { const gs = G.filter((g) => de(g) === i), b = new THREE.Box3(); gs.forEach((g) => b.union(g.caja)); return { c, gs, caja: b, d: 0, a: new Float32Array([c.x - c.hx + 0.04, c.y - c.hy + 0.04, c.z - c.hz + 0.04, c.x + c.hx - 0.04, c.y + c.hy - 0.04, c.z + c.hz - 0.04]) }; });
+    sueltos = G.filter((g) => de(g) < 0); orden = [...porCasa]; estados = new Uint8Array(G.length); puestos = new Uint8Array(G.length).fill(255);
+  }
+
+  const planos = new Float32Array(24), tapas = [], frustum = new THREE.Frustum(); let cx = 0, cy = 0, cz = 0;
+  const enVista = (b, margen = 0) => {
+    for (let i = 0; i < 24; i += 4) { const a = planos[i], e = planos[i + 1], c = planos[i + 2]; if (a * (a > 0 ? b.max.x : b.min.x) + e * (e > 0 ? b.max.y : b.min.y) + c * (c > 0 ? b.max.z : b.min.z) + planos[i + 3] < -margen) return false; }
+    return true;
+  };
+  // ¿El tramo de la cámara a este punto atraviesa la caja antes de llegar?
+  const cruza = (a, x, y, z) => {
+    let t0 = 0, t1 = 0.999, d = x - cx, p, q;
+    if (d > 1e-6 || d < -1e-6) { p = (a[0] - cx) / d; q = (a[3] - cx) / d; if (p > q) { const s = p; p = q; q = s; } if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return false; } else if (cx < a[0] || cx > a[3]) return false;
+    d = y - cy; if (d > 1e-6 || d < -1e-6) { p = (a[1] - cy) / d; q = (a[4] - cy) / d; if (p > q) { const s = p; p = q; q = s; } if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return false; } else if (cy < a[1] || cy > a[4]) return false;
+    d = z - cz; if (d > 1e-6 || d < -1e-6) { p = (a[2] - cz) / d; q = (a[5] - cz) / d; if (p > q) { const s = p; p = q; q = s; } if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return false; } else if (cz < a[2] || cz > a[5]) return false;
+    return true;
+  };
+  // Una caja convexa tapa a otra si tapa sus ocho puntas
+  const tapa = (a, b) => { const m = b.min, M = b.max; return cruza(a, m.x, M.y, m.z) && cruza(a, M.x, M.y, M.z) && cruza(a, m.x, M.y, M.z) && cruza(a, M.x, M.y, m.z) && cruza(a, m.x, m.y, m.z) && cruza(a, M.x, m.y, M.z) && cruza(a, m.x, m.y, M.z) && cruza(a, M.x, m.y, m.z); };
+  // q recuerda qué casa lo tapaba en el cuadro anterior: casi siempre sigue siendo la misma
+  const tapado = (q, propia) => {
+    const b = q.caja; if (propia && tapa(propia, b)) return true; if (q.tapa?.sirve && tapa(q.tapa.a, b)) return true;
+    const x = (b.min.x + b.max.x) / 2, y = (b.min.y + b.max.y) / 2, z = (b.min.z + b.max.z) / 2; // sin tapar el centro no puede tapar el resto
+    for (let i = 0; i < tapas.length; i++) { const t = tapas[i]; if (t.a !== propia && cruza(t.a, x, y, z) && tapa(t.a, b)) { q.tapa = t; return true; } } return false;
+  };
+
+  // 1 cerca, 2 lejos (versión liviana), 3 demasiado lejos para lo chico
+  const estado = (g) => { const b = g.caja, x = Math.max(b.min.x - cx, 0, cx - b.max.x), y = Math.max(b.min.y - cy, 0, cy - b.max.y), z = Math.max(b.min.z - cz, 0, cz - b.max.z), d = x * x + y * y + z * z; return d > uLim.value ** 2 ? 3 : d > 6400 ? 2 : 1; };
+
+  function calcular(cam, entero = false) { // entero: sin descartar nada, para comparar en las pruebas
+    if (!lista) cerrar();
+    cx = cam.position.x; cy = cam.position.y; cz = cam.position.z; uVe.value.copy(cam.position);
+    frustum.setFromProjectionMatrix(suma.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); frustum.planes.forEach((p, i) => { planos[i * 4] = p.normal.x; planos[i * 4 + 1] = p.normal.y; planos[i * 4 + 2] = p.normal.z; planos[i * 4 + 3] = p.constant; });
+    tapas.length = 0;
+    for (const h of porCasa) {
+      const c = h.c; h.d = Math.hypot(c.x - cx, c.y - cy, c.z - cz); h.ve = enVista(h.caja); h.peso = 0; h.sirve = false; if (!h.ve) continue;
+      const a = h.a, cerca = Math.max(a[0] - cx, cx - a[3], a[1] - cy, cy - a[4], a[2] - cz, cz - a[5]); if (cerca < 0.7) continue; h.sirve = true; // pegada a la cámara no tapa: podría estar recortada
+      h.peso = (c.hx + c.hz) * c.hy / (h.d * h.d); let i = tapas.length; while (i > 0 && tapas[i - 1].peso < h.peso) i--; if (i < TAPAN) { tapas.splice(i, 0, h); if (tapas.length > TAPAN) tapas.pop(); }
+    }
+    // Lo que aparece se agrega en el mismo cuadro. Lo que deja de verse se quita de a tandas: dibujarlo un instante más no molesta y ahorra copias
+    let sobra = false, todo = puestos[0] === 255; nuevos.length = 0; const poner = (g, v) => { estados[g.i] = v; const a = puestos[g.i]; if (a !== v) { if (a === 0) nuevos.push(g); else sobra = true; } };
+    if (entero) { for (const h of porCasa) h.ve = true; for (const g of lista) estados[g.i] = estado(g); espera = 0; return copiar(); }
+    for (const h of porCasa) { const no = !h.ve || tapado(h, null); for (const g of h.gs) poner(g, no || !enVista(g.caja) || tapado(g, h.a) ? 0 : estado(g)); }
+    for (const g of sueltos) poner(g, !enVista(g.caja) || tapado(g, null) ? 0 : estado(g));
+    if (todo || sobra && ++espera > 15) { espera = 0; copiar(); } else if (nuevos.length) { for (const m of mallas) m.antes = m.count; for (const g of nuevos) { puestos[g.i] = estados[g.i]; agregar(g, estados[g.i]); } for (const m of mallas) if (m.count > m.antes) subir(m, m.antes); }
+  }
+  function copiar() {
+    for (const m of mallas) m.count = 0;
+    orden.sort((a, b) => a.d - b.d); // de cerca a lejos: lo tapado se descarta antes de pintarlo
+    // Se suma lo que está por entrar en cuadro, así al girar la vista no hay que volver a copiar en cada paso
+    const sumarUno = (g, borde) => { let v = estados[g.i]; if (!v && borde && !enVista(g.caja) && enVista(g.caja, 14)) v = estado(g); puestos[g.i] = v; if (v) agregar(g, v); };
+    for (const h of orden) { const borde = h.ve || enVista(h.caja, 14); for (const g of h.gs) sumarUno(g, borde); } for (const g of sueltos) sumarUno(g, true);
+    for (const m of mallas) subir(m, 0);
+  }
+  // Manda a la placa solo las copias nuevas
+  function subir(m, desde) {
+    m.visible = m.count > 0; if (!m.visible) return;
+    for (const a of m.datos) { if (!desde) a.clearUpdateRanges(); a.addUpdateRange(desde * a.itemSize, (m.count - desde) * a.itemSize); a.needsUpdate = true; }
+  }
+  function agregar(g, v) {
+    for (const p of g.partes) {
+      const l = p.l; if (l.detalle && (v === 3 || l.detalle === 2 && nivel === 0)) continue;
+      const m = v > 1 && l.B ? l.B : l.A, n = m.count; m.instanceMatrix.array.set(p.m, n * 16); if (p.c) m.instanceColor.array.set(p.c, n * 3);
+      if (p.x) for (const k in p.x) { const a = m.geometry.attributes[k]; a.array.set(p.x[k], n * a.itemSize); }
+      m.count = n + p.n;
+    }
+  }
+  return { sumar, calcular, nivel(n, limite) { nivel = n; uLim.value = limite; sombras.visible = n > 0; puestos?.fill(255); }, cuenta: () => [estados.filter((x) => x).length, estados.length] };
+}

@@ -8,6 +8,7 @@ import { sanear } from '../juego/src/aspecto.js';
 import { limpiarNombre, nombreFeo, inventarNombre } from '../juego/src/nombre.js';
 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5;
+const ROL_AVISO = '1585405309655056464'; // rol "Daily map" del Discord: solo lo tiene quien pidió el aviso
 const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export default {
@@ -24,7 +25,7 @@ export default {
     if (!env.DISCORD_WEBHOOK) return;
     const hoy = fechaDe(ev.scheduledTime), { top, total } = await env.MUNDO.get(env.MUNDO.idFromName('mundo')).podio(fechaDe(ev.scheduledTime - DIA));
     const limpio = (n) => n.replace(/[\\*_~`|>#@[\]()]/g, '\\$&'), lista = top.map(([n, tics], i) => `${['🥇', '🥈', '🥉'][i]} ${limpio(n)}: ${(tics / 120).toFixed(2)} s`).join('\n');
-    const r = await fetch(env.DISCORD_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_mentions: { parse: [] }, embeds: [{
+    const r = await fetch(env.DISCORD_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: `<@&${ROL_AVISO}>`, allowed_mentions: { roles: [ROL_AVISO] }, embeds: [{
       color: 0xffcb1f, title: `Day ${numeroDia(hoy)}: ${TEMAS[temaDe(hoy)].nombre.split('|')[0]}`, url: 'https://dailyswing.lol', description: "Today's map is live. Same race for everyone until 00:00 UTC.\n**[Play now](https://dailyswing.lol)**",
       fields: total ? [{ name: `Yesterday's podium (${total} ${total === 1 ? 'player' : 'players'})`, value: lista }] : [],
     }] }) });
@@ -107,7 +108,7 @@ export class Mundo extends DurableObject {
 
   mover(ws, d, o) {
     const vale = Array.isArray(o.q) && o.q.length <= 8 && o.q.every((q) => Array.isArray(q) && (q.length === 4 || q.length === 7) && q.every((v) => typeof v === 'number' && Math.abs(v) < 1e12));
-    if (vale) this.avisar(d.g, ws, { t: 'm', n: d.n, e: o.e === 1 ? 1 : 0, q: o.q });
+    if (vale) this.avisar(d.g, ws, { t: 'm', n: d.n, e: o.e === 1 ? 1 : 0, q: o.q, a: Number.isInteger(o.a) && o.a > 0 && o.a < 10 ? o.a : undefined }); // a: animación
   }
 
   // ---------- Ranking ----------

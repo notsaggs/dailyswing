@@ -36,10 +36,10 @@ export function crearRed(mapa, recibir) {
     // Si había una carrera mejor esperando, se queda esa
     carrera(tics, datos) { let p; try { p = JSON.parse(leer('pendiente')); } catch {} if (!(p?.mapa === mapa && p.tics <= tics)) escribir('pendiente', JSON.stringify({ mapa, tics, datos })); enviarPendiente(); },
     // Junta varias posiciones por mensaje, y no manda nada si no hay nadie mirando
-    posicion(ms, e) {
+    posicion(ms, e, gesto) {
       if (!lista || !otros) { cola = []; salio = false; return; }
       const u = cola.at(-1); if (!u || ms - u[0] >= 80) { const f = (v) => Math.round(v * 100) / 100, q = [Math.round(ms), f(e.x), f(e.y), f(e.z)]; if (e.gancho) q.push(f(e.gancho.x), f(e.gancho.y), f(e.gancho.z)); cola.push(q); }
-      if (ms - tCola > 250 && cola.length) { tCola = ms; mandar({ t: 'm', e: 1, q: cola }); cola = []; salio = true; }
+      if (ms - tCola > 250 && cola.length) { tCola = ms; mandar({ t: 'm', e: 1, q: cola, ...(gesto ? { a: gesto } : {}) }); cola = []; salio = true; }
     },
     quieto() { if (salio && lista) { salio = false; cola = []; mandar({ t: 'm', e: 0, q: [] }); } },
   };

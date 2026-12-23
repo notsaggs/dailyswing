@@ -7,7 +7,7 @@ import { T as tr } from './idioma.js';
 const SOLAPAS = [
   ['Face|Cara', [['Skin|Piel', 'piel', PIELES], ['Eyes|Ojos', 'ojos'], ['Mouth|Boca', 'boca'], ['Detail|Detalle', 'cara']]],
   ['Hair|Pelo', [['Style|Corte', 'corte'], ['Color', 'pelo', PELOS]]],
-  ['Outfit|Ropa', [['Shirt|Camiseta', 'remera', TELAS], ['Number|Número', 'numero'], ['Shorts|Short', 'short', TELAS], ['Shoes|Zapatillas', 'zapas', TELAS]]],
+  ['Outfit|Ropa', [['Top|Arriba', 'prenda'], ['Number|Número', 'numero'], ['Top color|Color de arriba', 'remera', TELAS], ['Shorts|Short', 'short', TELAS], ['Shoes|Zapatillas', 'zapas', TELAS]]],
   ['Extras', [['Head|En la cabeza', 'cabeza'], ['Back|En la espalda', 'espalda'], ['Color', 'tono', TELAS]]],
 ];
 
@@ -22,6 +22,7 @@ export function crearVestuario(render, raiz, alCambiar) {
     modelo.vestir(aspecto); modelo.ver(true); modelo.reset(cero);
     for (let i = 0; i < 25; i++) modelo.poner(cero, cero, null, true, 0.05, 0, { cam: cam.position });
     if (k === 'espalda') { cam.position.set(1.6, 1.1, 5.6); cam.lookAt(0, 0.12, 0); }
+    else if (k === 'prenda') { cam.position.set(-1.3, 0.55, -3.4); cam.lookAt(0, 0.02, 0); }
     else if (k === 'corte' || k === 'cabeza') { cam.position.set(-1.5, 1.2, -3.5); cam.lookAt(0, 0.86, 0); }
     else { cam.position.set(0, 0.76, -2.35); cam.lookAt(0, 0.69, 0); }
     const color = render.getClearColor(new THREE.Color()), alfa = render.getClearAlpha();
@@ -39,7 +40,7 @@ export function crearVestuario(render, raiz, alCambiar) {
   function refrescar(salvo) { cola = [...cuerpo.querySelectorAll('canvas')].map((c) => [c, c.dataset.k, Number(c.dataset.i)]).filter(([, k]) => k !== salvo); if (!turno && cola.length) turno = requestAnimationFrame(hacer); }
   function cambiar(n, salvo) {
     a = n; guardar(a); alCambiar(a);
-    cuerpo.querySelectorAll('[data-k]:not(canvas)').forEach((b) => b.setAttribute('aria-pressed', a[b.dataset.k] === Number(b.dataset.i))); const n1 = cuerpo.querySelector('.numero input'); if (n1) n1.value = a.numero;
+    cuerpo.querySelectorAll('[data-k]:not(canvas)').forEach((b) => b.setAttribute('aria-pressed', a[b.dataset.k] === Number(b.dataset.i))); const n1 = cuerpo.querySelector('.numero input'); if (n1) { n1.value = a.numero; n1.closest('fieldset').hidden = a.prenda !== 0; }
     refrescar(salvo);
   }
   const poner = (k, v) => cambiar({ ...a, [k]: v }, k);
@@ -49,7 +50,8 @@ export function crearVestuario(render, raiz, alCambiar) {
     cuerpo.replaceChildren(...SOLAPAS[solapa][1].map(([titulo, k, colores]) => {
       const f = document.createElement('fieldset'), l = document.createElement('legend'), d = document.createElement('div'); l.textContent = tr(titulo); f.append(l, d);
       if (k === 'numero') {
-        d.className = 'numero'; const n = document.createElement('input'); n.inputMode = 'numeric'; n.maxLength = 2; n.value = a.numero; n.setAttribute('aria-label', tr('Shirt number|Número de la camiseta')); n.dataset.clave = 'numero';
+        d.className = 'numero'; f.hidden = a.prenda !== 0; // solo la remera con número lo lleva
+        const n = document.createElement('input'); n.inputMode = 'numeric'; n.maxLength = 2; n.value = a.numero; n.setAttribute('aria-label', tr('Shirt number|Número de la camiseta')); n.dataset.clave = 'numero';
         n.onchange = () => { const v = parseInt(n.value, 10); poner('numero', Number.isNaN(v) ? a.numero : Math.max(0, Math.min(99, v))); }; n.onfocus = () => n.select();
         const paso = (t, s, nombre) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', nombre); b.dataset.clave = 'n' + s; b.onclick = () => poner('numero', (a.numero + s + 100) % 100); return b; };
         d.append(paso('−', -1, tr('Previous number|Número anterior')), n, paso('+', 1, tr('Next number|Número siguiente'))); return f;

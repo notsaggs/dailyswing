@@ -1,5 +1,6 @@
 // El personaje: cabeza grande, manos sueltas, contorno grueso y sombra plana. Se arma con las piezas del vestuario. Mira hacia -z.
 import * as THREE from 'three';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { PIELES, PELOS, TELAS, dibujarCara, dibujarNumero, sanear } from './aspecto.js';
 
 // Dos tonos nada más: luz y sombra
@@ -12,36 +13,66 @@ function toon(o) {
 const contorno = new THREE.MeshBasicMaterial({ color: '#17132b', side: THREE.BackSide });
 contorno.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 esc = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); transformed += normalize(normal) * .042 / esc;'); };
 
-// Cinta que sigue a un punto (bufanda o estela)
-export function cinta(esc, { n, largo, ancho, color, estela }) {
+// Todas las piezas pintadas usan este material: el color va en los vértices
+const pintura = toon({ vertexColors: true });
+
+// Estela de luz que sigue a un pie
+function estela(esc, { n, ancho, color }) {
   const p = Array.from({ length: n }, () => new THREE.Vector3()), geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
   const c = new Float32Array(n * 8), col = new THREE.Color(color), ix = [];
-  for (let i = 0; i < n; i++) { const a = estela ? (1 - i / (n - 1)) ** 1.6 : 1; c.set([col.r, col.g, col.b, a, col.r, col.g, col.b, a], i * 8); if (i < n - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+  for (let i = 0; i < n; i++) { const a = (1 - i / (n - 1)) ** 1.6; c.set([col.r, col.g, col.b, a, col.r, col.g, col.b, a], i * 8); if (i < n - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
   geo.setAttribute('color', new THREE.BufferAttribute(c, 4)); geo.setIndex(ix);
-  const mat = estela
-    ? new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })
-    : new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, side: THREE.DoubleSide });
-  const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; esc.add(m);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); m.frustumCulled = false; esc.add(m);
   const t = new THREE.Vector3(), l = new THREE.Vector3(), v = new THREE.Vector3();
   return {
     m, reset: (o) => p.forEach((q) => q.copy(o)),
-    mover(o, camPos, dt, reloj, fase = 0) {
-      if (estela) { for (let i = n - 1; i > 0; i--) p[i].lerp(p[i - 1], 1 - Math.exp(-dt * 60)); p[0].copy(o); }
-      else {
-        p[0].copy(o);
-        for (let i = 1; i < n; i++) {
-          const q = p[i]; q.y -= dt * 2.2; q.x += Math.sin(reloj * 10 + i * 0.8 + fase) * dt * 1.8; q.y += Math.cos(reloj * 8 + i * 0.7 + fase) * dt * 1.3; q.z += Math.cos(reloj * 9 + i + fase) * dt * 1.8;
-          t.copy(q).sub(p[i - 1]); const d = t.length(); if (d > largo) q.copy(p[i - 1]).addScaledVector(t, largo / d);
-        }
-      }
+    mover(o, camPos, dt) {
+      for (let i = n - 1; i > 0; i--) p[i].lerp(p[i - 1], 1 - Math.exp(-dt * 60)); p[0].copy(o);
       const a = geo.attributes.position;
       for (let i = 0; i < n; i++) {
-        t.copy(p[Math.max(0, i - 1)]).sub(p[Math.min(n - 1, i + 1)]); v.copy(camPos).sub(p[i]); l.crossVectors(t, v); const d = l.length();
-        if (d > 1e-5) l.multiplyScalar(ancho * (estela ? 1 : 1 - i / n * 0.35) / d); else l.set(0, ancho, 0);
+        t.copy(p[Math.max(0, i - 1)]).sub(p[Math.min(n - 1, i + 1)]); v.copy(camPos).sub(p[i]); l.crossVectors(t, v); const d = l.length(); if (d > 1e-5) l.multiplyScalar(ancho / d); else l.set(0, ancho, 0);
         a.setXYZ(i * 2, p[i].x + l.x, p[i].y + l.y, p[i].z + l.z); a.setXYZ(i * 2 + 1, p[i].x - l.x, p[i].y - l.y, p[i].z - l.z);
       }
-      a.needsUpdate = true; if (!estela) geo.computeVertexNormals();
+      a.needsUpdate = true;
+    },
+  };
+}
+
+// Tela que cuelga de la espalda (bufanda o capa): una cadena de puntos con ancho propio, borde de tinta y la misma sombra plana del cuerpo
+const TINTA = '#17132b';
+function tela(esc, { n, largo, ancho, cols, curva, borde }) {
+  const p = Array.from({ length: n }, () => new THREE.Vector3()), filas = n + 2, us = [-1, -1]; for (let i = 0; i <= cols; i++) us.push(-1 + i * 2 / cols); us.push(1, 1); // las puntas repetidas son el borde
+  const C = us.length, geo = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(new Float32Array(filas * C * 3), 3), col = new THREE.BufferAttribute(new Float32Array(filas * C * 3), 3), ix = [];
+  for (let f = 0; f < filas - 1; f++) for (let c = 0; c < C - 1; c++) { const a = f * C + c; ix.push(a, a + C, a + 1, a + 1, a + C, a + C + 1); }
+  geo.setAttribute('position', pos); geo.setAttribute('color', col); geo.setIndex(ix);
+  const m = new THREE.Mesh(geo, toon({ vertexColors: true, side: THREE.DoubleSide })); m.frustumCulled = false; m.castShadow = true; esc.add(m);
+  const t = new THREE.Vector3(), l = new THREE.Vector3(), nor = new THREE.Vector3(), q = new THREE.Vector3(), der = new THREE.Vector3(), atras = new THREE.Vector3();
+  // Hasta dónde llega la espalda, la cabeza y las piernas en cada altura: la tela no se mete adentro
+  const espalda = (y) => (y > 1.2 || y < -0.85 ? 0 : y > 0.4 ? 0.47 : y > 0.2 ? 0.27 + (y - 0.2) : y > -0.3 ? 0.27 + (0.2 - y) * 0.16 : 0.35);
+  return {
+    m, reset: (o) => p.forEach((x) => x.copy(o)),
+    pintar(c) { const a = new THREE.Color(c), b = new THREE.Color(TINTA); for (let f = 0; f < filas; f++) for (let k = 0; k < C; k++) (f >= n ? b : a).toArray(col.array, (f * C + k) * 3); for (let f = 0; f < filas; f++) for (const k of [1, C - 2]) b.toArray(col.array, (f * C + k) * 3); col.needsUpdate = true; },
+    mover(o, cuerpo, dt, reloj, v) {
+      const viento = 0.12 + Math.min(1, v / 14), e = cuerpo.matrixWorld.elements; der.set(e[0], e[1], e[2]).normalize(); atras.set(e[8], e[9], e[10]).normalize(); p[0].copy(o);
+      for (let i = 1; i < n; i++) {
+        const x = p[i]; x.y -= dt * 3; const s = Math.sin(reloj * 9 - i * 0.9) * dt * 1.5 * viento; x.addScaledVector(atras, s); x.addScaledVector(der, Math.cos(reloj * 7 - i * 0.7) * dt * 0.8 * viento);
+        for (let k = 0; k < 2; k++) {
+          t.copy(x).sub(p[i - 1]); const d = t.length(); if (d > largo) x.copy(p[i - 1]).addScaledVector(t, largo / d);
+          q.copy(x); cuerpo.worldToLocal(q); const lim = espalda(q.y); if (q.z < lim && Math.abs(q.x) < 0.6) { q.z = lim; x.copy(cuerpo.localToWorld(q)); }
+        }
+      }
+      for (let f = 0; f < filas; f++) {
+        const i = Math.min(f, n - 1), a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], k = i / (n - 1);
+        t.copy(b).sub(a); if (t.lengthSq() < 1e-8) t.set(0, -1, 0); t.normalize(); l.copy(der).addScaledVector(t, -der.dot(t)); if (l.lengthSq() < 1e-4) l.copy(atras); l.normalize(); nor.crossVectors(l, t).normalize(); // hacia el cuerpo o hacia afuera, según el sentido
+        const haciaAtras = nor.dot(atras) < 0 ? -1 : 1, w = ancho(k);
+        for (let c = 0; c < C; c++) {
+          const u = us[c], fuera = c === 0 ? -borde : c === C - 1 ? borde : 0, onda = Math.sin(u * 2.6 + i * 0.8 - reloj * 8) * 0.045 * k * viento;
+          q.copy(p[i]).addScaledVector(l, u * w + fuera).addScaledVector(nor, (onda - curva * u * u * w) * haciaAtras); if (f === filas - 1) q.addScaledVector(t, borde);
+          pos.setXYZ(f * C + c, q.x, q.y, q.z);
+        }
+      }
+      pos.needsUpdate = true; geo.computeVertexNormals();
     },
   };
 }
@@ -61,16 +92,16 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
 
   const soga = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), matF || new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3cf').multiplyScalar(1.1) }));
   esc.add(soga);
-  const bufanda = fantasma ? [] : [cinta(esc, { n: 13, largo: 0.19, ancho: 0.11, color: '#ffffff' })];
-  const capa = fantasma ? [] : [cinta(esc, { n: 9, largo: 0.17, ancho: 0.34, color: '#ffffff' })];
+  const bufanda = fantasma ? [] : [tela(esc, { n: 9, largo: 0.105, ancho: (k) => 0.1 + k * 0.035, cols: 2, curva: 0.15, borde: 0.036 })];
+  const capa = fantasma ? [] : [tela(esc, { n: 9, largo: 0.108, ancho: (k) => 0.2 + Math.sqrt(k) * 0.23, cols: 6, curva: 0.42, borde: 0.036 })];
   const colas = [...bufanda, ...capa];
-  const estelas = fantasma ? [] : [-1, 1].map(() => cinta(esc, { n: 9, ancho: 0.05, color: new THREE.Color('#fff0d0').multiplyScalar(0.8), estela: true }));
+  const estelas = fantasma ? [] : [-1, 1].map(() => estela(esc, { n: 9, ancho: 0.05, color: new THREE.Color('#fff0d0').multiplyScalar(0.8) }));
 
   // ---------- Armado ----------
   let sueltos = [], conColas = [], visible = true;
   function vestir(aspecto) {
-    const a = sanear(aspecto); sueltos.forEach((o) => { o.removeFromParent(); o.geometry?.dispose(); if (o.material && o.material !== contorno && o.material !== matF) { o.material.map?.dispose(); o.material.dispose(); } }); sueltos = [];
-    const tela = (i) => TELAS[i], piel = PIELES[a.piel], pelo = PELOS[a.pelo], tono = tela(a.tono);
+    const a = sanear(aspecto); sueltos.forEach((o) => { o.removeFromParent(); o.geometry?.dispose(); if (o.material && o.material !== contorno && o.material !== pintura && o.material !== matF) { o.material.map?.dispose(); o.material.dispose(); } }); sueltos = [];
+    const color = (i) => TELAS[i], piel = PIELES[a.piel], pelo = PELOS[a.pelo], tono = color(a.tono), arriba = color(a.remera), claro = a.remera === 9 ? '#8b93a8' : '#fff6e6';
     const pieza = (padre, geo, c, x = 0, y = 0, z = 0, k = [1, 1, 1], sinBorde) => {
       const m = new THREE.Mesh(geo, matF || toon({ color: c })); m.position.set(x, y, z); m.scale.set(...k); padre.add(m); sueltos.push(m);
       if (!fantasma) { m.castShadow = true; if (!sinBorde) m.add(new THREE.Mesh(geo, contorno)); }
@@ -85,14 +116,25 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
 
     // Cuerpo
     const F = [1, 1, 0.84];
-    pieza(cuerpo, lathe(PERFIL, 22), tela(a.remera), 0, 0, 0, F);
-    pieza(cuerpo, lathe([[0.001, -0.42], [0.2, -0.42], [0.31, -0.36], [0.32, -0.24], [0.001, -0.22]], 20), tela(a.short), 0, 0, 0, F);
+    pieza(cuerpo, lathe(PERFIL, 22), arriba, 0, 0, 0, F);
+    pieza(cuerpo, lathe([[0.001, -0.42], [0.2, -0.42], [0.31, -0.36], [0.32, -0.24], [0.001, -0.22]], 20), color(a.short), 0, 0, 0, F);
     const ys = [-0.2, -0.1, 0, 0.1, 0.2];
-    for (const atras of [0, 1]) calco(cuerpo, lathe(ys.map((y) => [radioEn(y) + 0.012, y]), 12, (atras ? 0 : Math.PI) - 0.72, 1.44), 192, 192, (c) => dibujarNumero(c, a.numero, tela(a.remera)), F);
+    const vuelta = (alto, w, h, pinta, desde = 0, cuanto = Math.PI * 2) => calco(cuerpo, lathe(Array.from({ length: 7 }, (_, i) => { const y = -alto + i * alto / 3; return [radioEn(y) + 0.01, y]; }), 24, desde, cuanto), w, h, pinta, F);
+    if (a.prenda === 1) vuelta(0.27, 8, 128, (c) => { c.fillStyle = claro; for (let i = 0; i < 4; i++) c.fillRect(0, 10 + i * 31, 8, 15); });
+    if (a.prenda === 2) {
+      pieza(cuerpo, new THREE.CapsuleGeometry(0.075, 0.2, 5, 14), arriba, 0, -0.13, -0.262, [1, 1, 0.55]).rotation.z = Math.PI / 2;
+      if (a.espalda !== 1) { pieza(cuerpo, new THREE.TorusGeometry(0.17, 0.06, 8, 22), arriba, 0, 0.3, 0).rotation.x = Math.PI / 2; for (const s of [-1, 1]) pieza(cuerpo, new THREE.CapsuleGeometry(0.014, 0.12, 3, 6), claro, s * 0.065, 0.16, -0.235, [1, 1, 1], true).rotation.x = 0.28; }
+      if (a.espalda === 0 || a.espalda === 3) pieza(cuerpo, bola(0.21, 18, 12), arriba, 0, 0.25, 0.2, [1.12, 0.72, 0.72]).rotation.x = -0.35;
+    }
+    if (a.prenda === 3) {
+      vuelta(0.3, 192, 192, (c) => { const p = (...l) => { c.beginPath(); l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); }; p([58, 0], [134, 0], [112, 192], [80, 192]); c.closePath(); c.fillStyle = claro; c.fill(); c.strokeStyle = TINTA; c.lineWidth = 7; p([58, 0], [80, 192]); c.stroke(); p([134, 0], [112, 192]); c.stroke(); c.lineWidth = 6; c.lineCap = 'round'; p([22, 128], [50, 112]); c.stroke(); p([170, 128], [142, 112]); c.stroke(); }, Math.PI - 0.8, 1.6);
+      pieza(cuerpo, new THREE.TorusGeometry(0.325, 0.034, 8, 26), tono, 0, -0.27, 0, [1, 0.84, 1]).rotation.x = Math.PI / 2; if (a.espalda !== 1) pieza(cuerpo, new THREE.TorusGeometry(0.17, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2;
+    }
+    if (a.prenda === 0) for (const atras of [0, 1]) calco(cuerpo, lathe(ys.map((y) => [radioEn(y) + 0.012, y]), 12, (atras ? 0 : Math.PI) - 0.72, 1.44), 192, 192, (c) => dibujarNumero(c, a.numero, arriba), F);
     for (const p of [pI, pD]) {
-      pieza(p.a, new THREE.CylinderGeometry(0.15, 0.175, 0.24, 14), tela(a.short), 0, -0.1, 0);
+      pieza(p.a, new THREE.CylinderGeometry(0.15, 0.175, 0.24, 14), color(a.short), 0, -0.1, 0);
       pieza(p.b, new THREE.CylinderGeometry(0.105, 0.085, 0.24, 12), piel, 0, -0.1, 0);
-      pieza(p.b, bola(0.13, 16, 10), tela(a.zapas), 0, -0.22, -0.045, [0.92, 0.72, 1.4]);
+      pieza(p.b, bola(0.13, 16, 10), color(a.zapas), 0, -0.22, -0.045, [0.92, 0.72, 1.4]);
     }
     manos.forEach((m) => pieza(m, bola(0.155), piel));
 
@@ -136,7 +178,25 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     if (a.espalda === 2) { pieza(cuerpo, new THREE.TorusGeometry(0.2, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2; conColas = capa; }
     if (a.espalda === 3) alas.forEach((w, i) => { const s = i ? 1 : -1; w.position.set(s * 0.1, 0.12, 0.27); cuerpo.add(w); for (const [x, y, k, r] of [[0.3, 0.17, 1, 0.75], [0.31, 0, 0.85, 0.25], [0.25, -0.14, 0.62, -0.2]]) pieza(w, new THREE.CapsuleGeometry(0.1 * k, 0.32 * k, 5, 12), '#ffffff', s * x, y, 0, [1, 1, 0.5]).rotation.z = -s * (Math.PI / 2 - r); });
     if (a.espalda === 4) { pieza(cuerpo, new THREE.CapsuleGeometry(0.2, 0.16, 6, 16), tono, 0, 0.02, 0.32, [1.15, 1, 0.75]); pieza(cuerpo, new THREE.CapsuleGeometry(0.1, 0.12, 5, 12), tono, 0, -0.1, 0.46, [1.3, 0.8, 0.6]).rotation.z = Math.PI / 2; }
-    for (const c of colas) { c.m.material.color.set(tono); c.m.material.emissive.set(tono); c.m.visible = visible && conColas.includes(c); }
+    for (const c of colas) { c.pintar(tono); c.m.visible = visible && conColas.includes(c); }
+    if (!fantasma) unir();
+  }
+  // Junta las piezas que se mueven a la par en una sola malla, y sus contornos en otra: se ve igual y la placa recibe muchos menos pedidos
+  function unir() {
+    const porPadre = new Map(); for (const m of sueltos) if (m.parent && !m.material.map) { if (!porPadre.has(m.parent)) porPadre.set(m.parent, []); porPadre.get(m.parent).push(m); }
+    const k = new THREE.Color(), giro = new THREE.Matrix3(), m4 = new THREE.Matrix4();
+    for (const [padre, l] of porPadre) {
+      const llenos = [], bordes = [];
+      for (const m of l) {
+        m.updateMatrix(); const g = m.geometry.clone(); g.deleteAttribute('uv'); const n = g.attributes.position.count;
+        if (m.children.length) { const b = g.clone(); b.attributes.position.applyMatrix4(m.matrix); b.attributes.normal.applyMatrix3(giro.setFromMatrix4(m4.makeRotationFromQuaternion(m.quaternion))); bordes.push(b); }
+        const c = new Float32Array(n * 3); k.copy(m.material.color); for (let i = 0; i < n; i++) k.toArray(c, i * 3); g.applyMatrix4(m.matrix); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); llenos.push(g);
+        m.removeFromParent(); m.geometry.dispose(); m.material.dispose();
+      }
+      const poner = (gs, mat) => { if (!gs.length) return; const m = new THREE.Mesh(mergeGeometries(gs), mat); padre.add(m); sueltos.push(m); return m; };
+      poner(llenos, pintura).castShadow = true; poner(bordes, contorno);
+    }
+    sueltos = sueltos.filter((m) => m.parent);
   }
   vestir(aspecto);
 
@@ -147,32 +207,47 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     for (let resto = Math.min(dt, 0.05); resto > 0; resto -= 0.008) { const h = Math.min(resto, 0.008); r[eje] += ((meta - v[eje]) * k - r[eje] * c) * h; v[eje] += r[eje] * h; }
   };
   const arriba = new THREE.Vector3(0, 1, 0), fr = new THREE.Vector3(0, 0, -1), der = new THREE.Vector3(1, 0, 0), atr = new THREE.Vector3(), base = new THREE.Matrix4(), qo = new THREE.Quaternion(), tmp = new THREE.Vector3(), agarre = new THREE.Vector3(), eje = new THREE.Vector3(0, 1, 0), frAntes = new THREE.Vector3(0, 0, -1);
-  let fase = 0, vuelta = 0, ladeo = 0;
+  let fase = 0, vuelta = 0, ladeo = 0, gAntes = 0, tG = 0, meneo = 0, vira = 0;
   const pose = (dt, o) => {
     for (const i of [0, 1]) { const h = i ? o.D : o.I; ir(manos[i].position, 'x', h[0], dt, 210, 19); ir(manos[i].position, 'y', h[1], dt, 210, 19); ir(manos[i].position, 'z', h[2], dt, 210, 19); }
     ir(pI.a.rotation, 'x', o.pI[0], dt); ir(pI.b.rotation, 'x', o.pI[1], dt); ir(pD.a.rotation, 'x', o.pD[0], dt); ir(pD.b.rotation, 'x', o.pD[1], dt);
     ir(pI.a.rotation, 'z', -(o.abre || 0), dt); ir(pD.a.rotation, 'z', o.abre || 0, dt); ir(cabeza.rotation, 'x', o.cab || 0, dt, 90, 12); ir(cabeza.rotation, 'z', o.lad || 0, dt, 90, 12);
   };
 
-  function poner(p, vel, gancho, piso, dt, t, { dash = false, cam = null } = {}) {
-    g.position.copy(p);
+  // Animaciones elegidas por el jugador. Cada una da su pose, y cuánto salta, se menea y gira el cuerpo
+  const baila = [null,
+    (t, dt) => { const r = Math.sin(t * 11); pose(dt, { I: [-0.56, -0.1, 0], D: [0.6 + r * 0.2, 0.92 - Math.abs(r) * 0.05, -0.18], pI: [0, 0], pD: [0, 0], abre: 0.09, cab: 0.05, lad: -0.14 }); return [0, r * 0.03, 0]; },
+    (t, dt) => { const f = t * 7.3, k = (1 - Math.cos(f)) / 2, x = 0.36 + Math.sin(Math.PI * k) * 0.42, y = -0.24 + k * 1.34; pose(dt, { I: [-x, y, -0.1], D: [x, y, -0.1], pI: [0.08, -0.15], pD: [0.08, -0.15], abre: 0.03 + k * 0.52, cab: 0.04 }); return [Math.abs(Math.sin(f)) * 0.17, 0, 0]; },
+    (t, dt) => {
+      const b = t * 6.5, s = Math.sin(b), rueda = t % 3.87 > 1.93, c2 = Math.cos(b * 1.5), s2 = Math.sin(b * 1.5);
+      pose(dt, { I: rueda ? [-0.24, 0.16 + s2 * 0.2, -0.46 + c2 * 0.14] : [-0.56, 0.3 + s * 0.62, -0.22], D: rueda ? [0.24, 0.16 - s2 * 0.2, -0.46 - c2 * 0.14] : [0.56, 0.3 - s * 0.62, -0.22], pI: [Math.max(0, s) * 0.95, -Math.max(0, s) * 1.25], pD: [Math.max(0, -s) * 0.95, -Math.max(0, -s) * 1.25], abre: 0.14, cab: Math.abs(s) * 0.1, lad: s * 0.2 });
+      return [Math.abs(s) * 0.07, s * 0.15, Math.sin(b / 2) * 0.55];
+    },
+    (t, dt) => { const s = Math.abs(Math.sin(t * 6.4)), r = Math.sin(t * 17) * 0.07; pose(dt, { I: [-0.4 + r, 1.06, -0.12], D: [0.4 + r, 1.06, -0.12], pI: [s * 0.5, -s * 1.1], pD: [s * 0.3, -s * 0.9], abre: 0.14, cab: 0.24 }); return [s * 0.3, 0, 0]; },
+  ];
+
+  function poner(p, vel, gancho, piso, dt, t, { dash = false, cam = null, gesto = 0 } = {}) {
+    g.position.copy(p); if (gesto !== gAntes) { gAntes = gesto; tG = 0; if (gesto) vuelta = 0; } tG += dt; const actua = !dash && !gancho && baila[gesto];
     const h = Math.hypot(vel.x, vel.z), v = vel.length();
     if (h > 1.5) fr.lerp(tmp.set(vel.x / h, 0, vel.z / h), 1 - Math.exp(-dt * 11)).normalize();
     const dobla = Math.max(-3, Math.min(3, (frAntes.z * fr.x - frAntes.x * fr.z) / Math.max(dt, 0.004))); frAntes.copy(fr);
     ladeo += ((piso ? 0.05 : 0.16) * dobla - ladeo) * (1 - Math.exp(-dt * 7));
     const meta = tmp;
-    if (dash) meta.copy(vel).normalize().addScaledVector(fr, 0.05);
+    if (actua) meta.set(0, 1, 0);
+    else if (dash) meta.copy(vel).normalize().addScaledVector(fr, 0.05);
     else if (piso) meta.set(fr.x * Math.min(0.3, h * 0.02), 1, fr.z * Math.min(0.3, h * 0.02));
     else if (gancho) meta.copy(gancho).sub(p).normalize();
     else { const k = Math.min(0.9, v * 0.016); meta.set(fr.x * k, 1, fr.z * k); }
-    if (!gancho) { atr.set(-fr.z, 0, fr.x); meta.addScaledVector(atr, -ladeo); }
+    if (!gancho && !actua) { atr.set(-fr.z, 0, fr.x); meta.addScaledVector(atr, -ladeo); }
     arriba.lerp(meta.normalize(), 1 - Math.exp(-dt * (dash ? 26 : 10))).normalize();
     der.crossVectors(fr, arriba).normalize(); atr.crossVectors(der, arriba).normalize();
     base.makeBasis(der, arriba, atr); g.quaternion.slerp(qo.setFromRotationMatrix(base), 1 - Math.exp(-dt * 18));
     if (gancho || piso) vuelta = 0; else if (vuelta > 0) vuelta = Math.max(0, vuelta - dt / 0.62);
     const s = vuelta * vuelta * (3 - 2 * vuelta); cuerpo.rotation.x = s * Math.PI * 2; cuerpo.position.y = 0;
+    let metaM = 0, metaV = 0;
 
-    if (dash) pose(dt, { I: [-0.34, 1.02, -0.1], D: [0.34, 1.02, -0.1], pI: [-0.15, -0.1], pD: [0.05, -0.2], cab: 0.5 });
+    if (actua) { const [y, m, v] = actua(tG, dt); cuerpo.position.y = y; metaM = m; metaV = v; }
+    else if (dash) pose(dt, { I: [-0.34, 1.02, -0.1], D: [0.34, 1.02, -0.1], pI: [-0.15, -0.1], pD: [0.05, -0.2], cab: 0.5 });
     else if (vuelta > 0.12) pose(dt, { I: [-0.4, -0.28, -0.34], D: [0.4, -0.28, -0.34], pI: [1.9, -2], pD: [1.75, -2], cab: -0.45 });
     else if (piso && h > 1) {
       fase += dt * (4 + h * 1.05); const a = Math.sin(fase), b = Math.cos(fase), k = Math.min(1, h / 9); cuerpo.position.y = Math.abs(b) * 0.1 * k;
@@ -185,6 +260,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       const k = Math.sin(t * 7) * 0.05, cae = Math.max(0, Math.min(1, -vel.y / 22));
       pose(dt, { I: [-0.74, 0.12 + k + cae * 0.45, 0.06], D: [0.74, 0.12 - k + cae * 0.45, 0.06], pI: [0.95 - cae * 0.4, -1.1], pD: [-0.45, -0.7 - cae * 0.5], abre: 0.1 + cae * 0.12, cab: cae * -0.25 });
     }
+    const suave = 1 - Math.exp(-dt * 12); meneo += (metaM - meneo) * suave; vira += (metaV - vira) * suave; cuerpo.rotation.z = meneo; cuerpo.rotation.y = vira;
     alas.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.35 + Math.sin(t * (piso ? 3 : 13)) * (piso ? 0.12 : 0.45)); });
     g.updateMatrixWorld(true);
     soga.visible = !!gancho && g.visible;
@@ -193,8 +269,8 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       soga.position.copy(agarre).addScaledVector(tmp, 0.5); soga.quaternion.setFromUnitVectors(eje, tmp.normalize()); soga.scale.set(0.05, l, 0.05);
     }
     if (cam) {
-      conColas.forEach((c) => c.mover(cuerpo.localToWorld(agarre.set(0, c === capa[0] ? 0.26 : 0.32, 0.25)), cam, dt, t));
-      estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.mover(agarre, cam, dt, t); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26; });
+      conColas.forEach((c) => c.mover(cuerpo.localToWorld(c === capa[0] ? agarre.set(0, 0.29, 0.25) : agarre.set(-0.1, 0.31, 0.27)), cuerpo, dt, t, v));
+      estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.mover(agarre, cam, dt); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26; });
     }
   }
   return {

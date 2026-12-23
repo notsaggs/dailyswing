@@ -1,0 +1,26 @@
+// Animaciones que se eligen con los números o con la rueda. Son solo visuales: no cambian la carrera.
+import { T } from './idioma.js';
+
+export const GESTOS = [
+  { nombre: 'Wave|Saludo', dura: 2.6 },
+  { nombre: 'Jumping jacks|Saltos de tijera', dura: 6.9 },
+  { nombre: 'Dance|Baile', dura: 7.7 },
+  { nombre: 'Cheer|Festejo', dura: 2.9 },
+];
+
+export function crearRueda(raiz, elegir) {
+  let abierta = false, x = 0, y = 0, sel = -1;
+  const botones = GESTOS.map((g, i) => {
+    const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = i + 1; t.textContent = T(g.nombre); b.append(n, t);
+    b.onclick = () => { cerrar(); elegir(i + 1); }; raiz.append(b); return b;
+  });
+  const marcar = (i) => { sel = i; botones.forEach((b, k) => b.classList.toggle('sel', k === i)); };
+  const cerrar = () => { abierta = false; raiz.hidden = true; marcar(-1); };
+  // Con el ratón capturado no hay puntero: se elige según hacia dónde se movió
+  const mover = (dx, dy) => { x += dx; y += dy; const d = Math.hypot(x, y); if (d > 90) { x *= 90 / d; y *= 90 / d; } if (d > 22) marcar(Math.abs(y) > Math.abs(x) ? (y < 0 ? 0 : 2) : x > 0 ? 1 : 3); };
+  return {
+    abierta: () => abierta, cerrar, mover,
+    abrir() { abierta = true; x = y = 0; marcar(-1); raiz.hidden = false; },
+    soltar() { const i = sel >= 0 ? sel : botones.findIndex((b) => b.matches(':hover')); cerrar(); if (i >= 0) elegir(i + 1); },
+  };
+}

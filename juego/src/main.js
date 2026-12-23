@@ -11,6 +11,8 @@ import { crearRivales } from './rivales.js';
 import { crearGrabadora, fino } from './repeticion.js';
 import { limpiarNombre } from './nombre.js';
 import { T, idioma, segundos, traducirPagina, cambiarIdioma } from './idioma.js';
+import { GESTOS, crearRueda } from './gestos.js';
+import { crearLogros } from './logros.js';
 import * as sonido from './sonido.js';
 
 const $ = (id) => document.getElementById(id);
@@ -73,7 +75,7 @@ let tabla = null, enviando = false;
 const red = crearRed(fecha, (o) => {
   if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; red.pedir('ranking'); if (diario) red.pedir('rival'); }
   else if (o.t === 'entra') rivales.entra(o); else if (o.t === 'sale') rivales.sale(o.n);
-  else if (o.t === 'm') rivales.mover(o.n, o.e, o.q);
+  else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a);
   else if (o.t === 'corte') { rivales.vaciar(); if (enviando) $('puesto').textContent = T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva'); }
   else if (o.t === 'ranking') tabla = o;
   else if (o.t === 'ver') llegoRepeticion(o);
@@ -121,7 +123,21 @@ function ayudar() {
   if ($('ayuda').textContent !== t) $('ayuda').textContent = t;
 }
 
+// ---------- Animaciones y logros ----------
+let gesto = 0, tGesto = 0;
+const logros = crearLogros($('logro'), () => sonido.tocar.justo());
+const puedeActuar = () => estado === 'final' || estado === 'jugando' && !e.gancho;
+const rueda = crearRueda($('rueda'), (n) => { if (!puedeActuar()) return; gesto = gesto === n ? 0 : n; tGesto = 0; });
+const alternarRueda = () => (rueda.abierta() ? rueda.cerrar() : rueda.abrir());
+$('ir-gesto').onclick = alternarRueda;
+// Se corta al terminar, o si el jugador vuelve a moverse
+function seguirGesto(dt) {
+  if (!gesto) return; tGesto += dt;
+  if (tGesto > GESTOS[gesto - 1].dura || estado !== 'final' && (e.termino ? false : e.gancho || e.tDash > 0 || e.piso && Math.hypot(e.vx, e.vz) > 2)) gesto = 0;
+}
+
 function empezar() {
+  gesto = 0; rueda.cerrar();
   grabadora = crearGrabadora(); document.body.classList.remove('con-tabla');
   e = crearEstado(mundo); yaw = 0; pitch = 0.1; acum = 0; caidasPorTramo = [];
   rastro = [foto(e)]; previo.set(e.x, e.y, e.z); pos.copy(previo); yo.reset(pos); yo.ver(true);
@@ -130,6 +146,7 @@ function empezar() {
   cambiar('jugando'); capturar();
 }
 function irAlMenu() {
+  gesto = 0; rueda.cerrar();
   document.exitPointerLock?.(); sonido.soplar(0); e = crearEstado(mundo); golpeFov = 0; destello = 0;
   cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(mundo.inicio); vista.cortar(); pintarMenu(); red.pedir('ranking'); $('jugar').focus();
 }
@@ -155,7 +172,7 @@ function llegoRepeticion(o) {
 }
 function pasarCarrera(d) {
   const l = carrerasParaVer(), i = l.findIndex((o) => claveDe(o) === claveDe(visto));
-  verCarrera(l[i < 0 ? 0 : (i + d + l.length) % l.length]);
+  if (i < 0 || l.length > 1) verCarrera(l[i < 0 ? 0 : (i + d + l.length) % l.length]); // si es la única, sigue sin volver a empezar
 }
 function irAMirar() { sonido.despertar(); document.body.classList.remove('con-tabla'); fBot.ver(false); fMio.ver(false); cambiar('mirar'); verCarrera(carrerasParaVer()[0]); $('mira-despues').focus(); }
 function dejarDeMirar() { yo.vestir(vestuario.aspecto()); visto = null; irAlMenu(); $('ir-mirar').focus(); }
@@ -186,7 +203,7 @@ function mirarCuadro(dt) {
 // Vestuario: el personaje posa en la terraza de salida, y arrastrando se lo gira
 let giroV = 0, metaV = 0, arrastre = null;
 function abrirVestuario() { cambiar('vestuario'); sonido.despertar(); giroV = 2.4; metaV = 0.35; e = crearEstado(mundo); pos.set(e.x, e.y, e.z); yo.reset(pos); yo.ver(true); fBot.ver(false); fMio.ver(false); vista.cortar(); vestuario.abrir(); $('listo').focus(); }
-function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); }
+function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); const a = vestuario.aspecto(); if (a.prenda === 0 && a.numero === 67) logros.dar('fr'); }
 $('lienzo').addEventListener('pointerdown', (ev) => { if (estado === 'vestuario') { arrastre = ev.clientX; $('lienzo').setPointerCapture(ev.pointerId); } });
 $('lienzo').addEventListener('pointermove', (ev) => { if (arrastre !== null) { metaV += (ev.clientX - arrastre) * 0.012; arrastre = ev.clientX; } });
 for (const n of ['pointerup', 'pointercancel']) $('lienzo').addEventListener(n, () => (arrastre = null));
@@ -203,8 +220,9 @@ function capturar() {
   const comun = () => { try { $('lienzo').requestPointerLock()?.catch?.(() => {}); } catch {} };
   try { $('lienzo').requestPointerLock({ unadjustedMovement: true })?.catch?.((err) => { if (err.name === 'NotSupportedError') comun(); }); } catch { comun(); }
 }
-function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
+function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); rueda.cerrar(); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
 function terminar() {
+  logros.dar('llegada');
   const t = tiempo(e), antes = marca, bot = mundo.bot, record = !antes || t < antes.tiempo;
   if (record) { marca = { tiempo: t, parciales: [...e.parciales], rastro }; try { localStorage.setItem(CLAVE, JSON.stringify(marca)); } catch {} }
   const cuadros = e.parciales.map((p, i) => {
@@ -227,7 +245,7 @@ function terminar() {
 }
 
 document.addEventListener('pointerlockerror', () => { if (estado === 'jugando') avisar(T('Click to look around|Haz clic para mover la vista')); });
-for (const [id, f] of [['b-dash', () => (pideDash = true)], ['b-salto', () => (pideSalto = true)]]) $(id).addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (estado === 'jugando') f(); });
+for (const [id, f] of [['b-dash', () => (pideDash = true)], ['b-salto', () => (pideSalto = true)], ['b-gesto', alternarRueda]]) $(id).addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (estado === 'jugando') f(); });
 try { sens = Number(localStorage.getItem('colgado:sens')) || 1; } catch {}
 $('sens').value = sens;
 $('efectos').checked = conEfectos;
@@ -250,6 +268,10 @@ const girar = (dx, dy, k) => { yaw -= dx * k; pitch = Math.max(-1.1, Math.min(1.
 addEventListener('keydown', (ev) => {
   if (estado === 'vestuario' && ev.code === 'Escape') cerrarVestuario();
   if (estado === 'mirar') { if (ev.code === 'Escape') dejarDeMirar(); else if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') pasarCarrera(-1); else if (ev.code === 'ArrowRight' || ev.code === 'KeyD') pasarCarrera(1); }
+  const n = /^(?:Digit|Numpad)([1-9])$/.exec(ev.code)?.[1];
+  if (n <= GESTOS.length && !ev.repeat && puedeActuar()) { rueda.cerrar(); gesto = gesto === +n ? 0 : +n; tGesto = 0; }
+  if (ev.code === 'KeyE' && !ev.repeat && (estado === 'jugando' || estado === 'final')) rueda.abrir();
+  if (ev.code === 'Escape' && rueda.abierta()) rueda.cerrar();
   if (estado !== 'jugando') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault();
   if (ev.repeat) return;
@@ -261,17 +283,17 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyM') { pintarSonido(sonido.alternar()); }
   if (ev.code === 'Escape' && !document.pointerLockElement) pausar();
 });
-addEventListener('keyup', (ev) => { tecla[ev.code] = false; });
+addEventListener('keyup', (ev) => { tecla[ev.code] = false; if (ev.code === 'KeyE' && rueda.abierta()) rueda.soltar(); });
 const lienzo = $('lienzo');
-lienzo.addEventListener('mousedown', (ev) => { if (estado === 'jugando' && ev.button === 2 && !tactil) pideDash = true; if (estado === 'jugando' && ev.button === 0 && !tactil) { apretando = toque = true; if (!document.pointerLockElement) capturar(); } });
+lienzo.addEventListener('mousedown', (ev) => { if (rueda.abierta()) return rueda.soltar(); if (estado === 'jugando' && ev.button === 2 && !tactil) pideDash = true; if (estado === 'jugando' && ev.button === 0 && !tactil) { apretando = toque = true; if (!document.pointerLockElement) capturar(); } });
 addEventListener('mouseup', (ev) => { if (ev.button === 0) apretando = false; });
-const filtro = crearFiltro((dx, dy) => girar(dx, dy, 0.0023 * sens));
+const filtro = crearFiltro((dx, dy) => (rueda.abierta() ? rueda.mover(dx, dy) : girar(dx, dy, 0.0023 * sens)));
 addEventListener('mousemove', (ev) => { if (estado === 'jugando' && !tactil) filtro.mover(ev.movementX, ev.movementY, ev.timeStamp); });
 document.addEventListener('pointerlockchange', (ev) => { filtro.reiniciar(ev.timeStamp); if (!document.pointerLockElement) pausar(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 addEventListener('contextmenu', (ev) => ev.preventDefault());
 // Táctil: el dedo de la derecha engancha, cualquier dedo que se arrastra gira la vista
-lienzo.addEventListener('touchstart', (ev) => { ev.preventDefault(); for (const t of ev.changedTouches) { const engancha = t.clientX > innerWidth * 0.42; dedos.set(t.identifier, { x: t.clientX, y: t.clientY, engancha }); if (engancha && estado === 'jugando') toque = true; } }, { passive: false });
+lienzo.addEventListener('touchstart', (ev) => { ev.preventDefault(); if (rueda.abierta()) return rueda.cerrar(); for (const t of ev.changedTouches) { const engancha = t.clientX > innerWidth * 0.42; dedos.set(t.identifier, { x: t.clientX, y: t.clientY, engancha }); if (engancha && estado === 'jugando') toque = true; } }, { passive: false });
 lienzo.addEventListener('touchmove', (ev) => { ev.preventDefault(); if (estado !== 'jugando') return; for (const t of ev.changedTouches) { const d = dedos.get(t.identifier); if (d) { girar(t.clientX - d.x, t.clientY - d.y, 0.0052); d.x = t.clientX; d.y = t.clientY; } } }, { passive: false });
 for (const n of ['touchend', 'touchcancel']) lienzo.addEventListener(n, (ev) => { for (const t of ev.changedTouches) dedos.delete(t.identifier); });
 
@@ -296,7 +318,7 @@ function sucesos() {
       if (!marca) { avisar(`${T('Ring|Aro')} ${i + 1} ${T('of|de')} ${mundo.aros.length}`, 'bien'); continue; }
       const d = e.parciales[i] - marca.parciales[i];
       avisar((d < 0 ? '−' : '+') + seg(Math.abs(d)), d < 0 ? 'bien' : 'mal');
-    } else if (ev === 'caida') { caidasPorTramo[e.aro] = true; sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
+    } else if (ev === 'caida') { if (pos.y < e.y - 30) logros.caida(); caidasPorTramo[e.aro] = true; sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
       const s = mundo.aros[e.aro]; yaw = Math.atan2(-(s.x - e.x), -(s.z - e.z)); pitch = 0.1;
     } else if (ev === 'dash') { usoDash = true; golpeFov = 1; sonido.tocar.dash(); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffd27a', 9); }
     else if (ev === 'justo') { sonido.tocar.justo(); golpeFov = Math.max(golpeFov, 0.65); yo.voltear(); aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 18, '#ffe9b0', 7); avisar(e.racha > 1 ? `${T('Perfect!|¡Justo!')} x${e.racha}` : T('Perfect!|¡Justo!'), 'justo'); }
@@ -378,18 +400,17 @@ function cuadro(ms) {
   const enCarrera = estado === 'jugando' || estado === 'pausa';
   rivales.calcular(dt, estado !== 'vestuario');
   vista.marca.visible = false;
-  let verde = false, vuelo = null;
-  if (estado === 'jugando' && !e.termino && !e.piso) { if (nVuelo++ % vista.cadaVuelo() === 0 || !ultVuelo) ultVuelo = predecir(mundo, e, entrada); vuelo = ultVuelo; verde = vuelo.entra; } else ultVuelo = null;
-  vista.trazar(vuelo && e.gancho ? vuelo.puntos : [], verde);
+  let verde = false;
+  if (estado === 'jugando' && !e.termino && !e.piso) { if (nVuelo++ % vista.cadaVuelo() === 0 || !ultVuelo) ultVuelo = predecir(mundo, e, entrada); verde = ultVuelo.entra; } else ultVuelo = null;
   if (enCarrera || estado === 'final') {
     pos.copy(previo).lerp(aux.set(e.x, e.y, e.z), e.termino ? 1 : Math.min(1, acum / DT)); vel.set(e.vx, e.vy, e.vz);
-    const v = vel.length();
-    if (estado !== 'pausa') yo.poner(pos, vel, e.gancho ? objetivo.copy(e.gancho) : null, e.piso, dt, reloj, { dash: e.tDash > 0, cam: cam.position });
+    const v = vel.length(); if (estado !== 'pausa') seguirGesto(dt);
+    if (estado !== 'pausa') yo.poner(pos, vel, e.gancho && !gesto ? objetivo.copy(e.gancho) : null, e.piso, dt, reloj, { dash: e.tDash > 0 && !gesto, cam: cam.position, gesto });
     if (e.termino) {
       const a = Math.atan2(-vel.x, -vel.z) + 2.5 + (quieto ? 0 : (reloj - tFin) * 0.2); cam.position.set(pos.x + Math.sin(a) * 6, pos.y + 1.6, pos.z + Math.cos(a) * 6); cam.lookAt(pos); cam.fov = 62; cam.updateProjectionMatrix();
     } else camaraDetras(pos, yaw, pitch, vel, e.gancho, dt);
     cam.updateMatrixWorld();
-    rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); if (estado === 'jugando' && !e.termino) red.posicion(ms, e); else red.quieto();
+    rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); if (estado === 'jugando' && !e.termino || estado === 'final' && gesto) red.posicion(ms, e, gesto); else red.quieto();
     fantasma(fBot, rival ? rival.rastro : mundo.bot.rastro, tiempo(e), dt); fantasma(fMio, marca?.rastro, e.termino ? 1e4 : tiempo(e), dt);
     if (estado === 'jugando' && !e.termino) sonido.soplar(v);
     if (estado === 'jugando' && !e.termino) {

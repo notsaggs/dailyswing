@@ -28,6 +28,7 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 | Click (hold) | Swing |
 | Space | Jump, and once more in the air |
 | Shift or right click | Dash |
+| 1 to 4, or hold E | Emotes |
 | Mouse | Look |
 | A / D / S | Lean, brake |
 | Q / R | Back to the last ring, restart |

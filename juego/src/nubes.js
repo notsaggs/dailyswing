@@ -20,7 +20,7 @@ export function crearNubes(esc, mundo, u, r) {
       return vec3(log(s) / k, g / s); }
     vec2 curva(vec2 p){ p += vec2(uT * 1.6, uT * .8); return p + (vec2(ruido(p * .013), ruido(p * .013 + 40.)) - .5) * 40.; }
     vec3 grande(vec2 q){ vec3 a = copo(q / 74., 7.), b = copo(q / 29. + 5.3, 6.); float m = ruido(q * .006) * 26.; return vec3(a.x * 27. + b.x * 9. + m, a.yz * 27. / 74. + b.yz * 9. / 29.); }`;
-  const mar = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600, 260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  const matMar = new THREE.ShaderMaterial({
     uniforms: { ...u, uNivel: { value: NIVEL } },
     vertexShader: `${ALTURA} uniform float uNivel; varying vec3 vP;
       void main(){ vec4 p = modelMatrix * vec4(position, 1.); p.y = uNivel + grande(curva(p.xz)).x; vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
@@ -31,7 +31,7 @@ export function crearNubes(esc, mundo, u, r) {
         #ifdef SIMPLE
         vec3 m = vec3(1., 0., 0.), f = vec3(0.); cerca = 0.;
         #else
-        vec3 m = copo(q / 11. + 2.7, 5.), f = copo(q / 4.6 + 8.1, 4.);
+        vec3 m = vec3(1., 0., 0.), f = vec3(0.); if (cerca > 0.) { m = copo(q / 11. + 2.7, 5.); f = copo(q / 4.6 + 8.1, 4.); }
         #endif
         float alto = h.x + m.x * 3. * cerca + f.x * cerca;
         vec2 g = h.yz + (m.yz * 3. / 11. + f.yz * 1. / 4.6) * cerca;
@@ -41,8 +41,19 @@ export function crearNubes(esc, mundo, u, r) {
         vec3 c = mix(sombra, claro, luz * (.3 + .7 * cima) * mix(1., hueco, cerca));
         c += uSol * pow(max(dot(-v, uDir), 0.), 6.) * .35 * cima + uSol * pow(1. - max(dot(n, v), 0.), 3.) * .1 * cima; // bordes encendidos
         gl_FragColor = vec4(mix(c, uNiebla * .94, 1. - exp(-pow(d / 780., 1.8))), 1.); }`,
-  }));
-  mar.frustumCulled = false; esc.add(mar);
+  });
+  // En cuadros que comparten los vértices: los que quedan fuera de la cámara no se calculan. Se pinta después de las casas, que tapan buena parte
+  const mar = new THREE.Group(), TROZOS = 6; esc.add(mar);
+  function tender(n) {
+    mar.children.forEach((m) => m.geometry.dispose()); mar.clear();
+    const punto = new THREE.PlaneGeometry(2600, 2600, n, n).rotateX(-Math.PI / 2).attributes.position, corte = (i) => Math.round(i * n / TROZOS), lado = (i) => corte(i) / n * 2600 - 1300;
+    for (let a = 0; a < TROZOS; a++) for (let b = 0; b < TROZOS; b++) {
+      const ix = []; for (let y = corte(a); y < corte(a + 1); y++) for (let x = corte(b); x < corte(b + 1); x++) { const p = x + (n + 1) * y, q = p + n + 1; ix.push(p, q, p + 1, q, q + 1, p + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', punto); g.setIndex(ix); const x0 = lado(b), x1 = lado(b + 1), z0 = lado(a), z1 = lado(a + 1);
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, NIVEL + 30, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0, 120) / 2);
+      const m = new THREE.Mesh(g, matMar); m.renderOrder = 5 + Math.max(Math.abs(a - 2.5), Math.abs(b - 2.5)) / 10; mar.add(m);
+    }
+  }
 
   // ---------- Cúmulos ----------
   // Cada uno es un racimo de copos con volumen fingido, iluminados según la dirección del sol
@@ -80,11 +91,11 @@ export function crearNubes(esc, mundo, u, r) {
   }), M);
   racimo.frustumCulled = false; racimo.renderOrder = 1; esc.add(racimo);
 
-  let turno = 0, lista = copos, celdas = 260;
+  let turno = 0, lista = copos, celdas = 0;
   return {
     nivel(o) {
-      if (o.mar !== celdas) { celdas = o.mar; mar.geometry.dispose(); mar.geometry = new THREE.PlaneGeometry(2600, 2600, celdas, celdas).rotateX(-Math.PI / 2); }
-      mar.material.defines = o.marSimple ? { SIMPLE: 1 } : {}; mar.material.needsUpdate = true;
+      if (o.mar !== celdas) { celdas = o.mar; tender(celdas); }
+      matMar.defines = o.marSimple ? { SIMPLE: 1 } : {}; matMar.needsUpdate = true;
       lista = o.cumulos === 1 ? copos : copos.filter((k) => k.grupo % 2); racimo.visible = o.cumulos > 0; racimo.count = lista.length; turno = 0;
     },
     mover(cam) {

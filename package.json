@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "private": true,
-  "repository": "github:notsagxyz/dailyswing",
+  "repository": "github:notsaggs/dailyswing",
   "scripts": {
     "start": "node servidor.mjs",
     "test": "node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/mapas.mjs 30"

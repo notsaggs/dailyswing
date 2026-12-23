@@ -4,6 +4,7 @@ export const PELOS = ['#2a1b18', '#5b3420', '#9a5a2b', '#d99a3a', '#f6d66b', '#d
 export const TELAS = ['#ef4030', '#ff8a1f', '#ffc928', '#36b35f', '#12a5a0', '#2f7df0', '#27398f', '#8a4fe0', '#ff6fa8', '#fff6e6', '#8b93a8', '#23212f'];
 
 export const PARTES = {
+  prenda: ['Number tee|Con número', 'Striped tee|A rayas', 'Hoodie|Buzo', 'Jacket|Campera'],
   ojos: ['Dots|Puntos', 'Shiny|Brillantes', 'Round|Redondos', 'Sleepy|Con sueño', 'Angry|Enojados', 'Happy|Contentos', 'Wink|Guiño', 'Dizzy|Mareados'],
   boca: ['Straight|Seria', 'Smile|Sonrisa', 'Laugh|Risa', 'Sad|Triste', 'Cat|De gato', 'Teeth|Dientes', 'Surprised|Sorpresa', 'Tongue|Lengua'],
   corte: ['Bald|Pelado', 'Short|Corto', 'Spiky|Puntas', 'Bowl|Tazón', 'Long|Largo', 'Ponytail|Colita', 'Bun|Rodete', 'Curly|Rulos', 'Mohawk|Cresta'],
@@ -12,7 +13,7 @@ export const PARTES = {
   espalda: ['None|Nada', 'Scarf|Bufanda', 'Cape|Capa', 'Wings|Alas', 'Backpack|Mochila'],
 };
 const LARGO = { piel: PIELES.length, pelo: PELOS.length, remera: TELAS.length, short: TELAS.length, zapas: TELAS.length, tono: TELAS.length, numero: 100, ...Object.fromEntries(Object.entries(PARTES).map(([k, v]) => [k, v.length])) };
-const INICIAL = { piel: 1, ojos: 0, boca: 1, corte: 1, pelo: 1, remera: 0, short: 6, zapas: 9, numero: 7, cara: 0, cabeza: 0, espalda: 1, tono: 2 };
+const INICIAL = { piel: 1, ojos: 0, boca: 1, corte: 1, pelo: 1, prenda: 0, remera: 0, short: 6, zapas: 9, numero: 7, cara: 0, cabeza: 0, espalda: 1, tono: 2 };
 
 export function sanear(a) {
   const s = { ...INICIAL };

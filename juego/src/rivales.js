@@ -16,11 +16,12 @@ export function crearRivales(esc, cam, caja) {
   const cat = (a, b, c, d, k) => 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
   return {
     rotular, cuantos: () => gente.size, quienes: () => [...gente.values()], corriendo: () => [...gente.values()].filter((j) => j.hay), uno: (n) => gente.get(n),
-    entra({ n, nombre, aspecto }) { const j = gente.get(n); if (j) { Object.assign(j, { nombre, aspecto }); j.f?.vestir(aspecto); } else gente.set(n, { n, nombre, aspecto, b: [], t: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), g: null, h: new THREE.Vector3(), f: null, quieto: 9 }); },
+    entra({ n, nombre, aspecto }) { const j = gente.get(n); if (j) { Object.assign(j, { nombre, aspecto }); j.f?.vestir(aspecto); } else gente.set(n, { n, nombre, aspecto, b: [], t: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), g: null, h: new THREE.Vector3(), f: null, quieto: 9, gesto: 0, avisado: 0, gestos: [] }); },
     sale(n) { const j = gente.get(n); if (j) { soltar(j); gente.delete(n); } },
     vaciar() { gente.forEach(soltar); gente.clear(); },
-    mover(n, activo, q) {
-      const j = gente.get(n); if (!j) return; if (!activo) { j.b = []; return; }
+    mover(n, activo, q, a = 0) {
+      const j = gente.get(n); if (!j) return; if (!activo) { j.b = []; j.gestos = []; j.gesto = j.avisado = 0; return; }
+      if (a !== j.avisado && q.length) { j.avisado = a; j.gestos.push([q[0][0], a]); } // empieza cuando se muestre esa posición
       for (const m of q) if (!j.b.length || m[0] > j.b.at(-1)[0]) j.b.push(m); else if (m[0] < j.b.at(-1)[0] - 2000) j.b = [m];
       if (j.b.length > 40) j.b.splice(0, j.b.length - 40); j.quieto = 0;
     },
@@ -30,6 +31,7 @@ export function crearRivales(esc, cam, caja) {
       for (const j of gente.values()) {
         j.quieto += dt; const b = j.b; j.hay = visibles && b.length >= 4 && j.quieto <= 3; if (!j.hay) continue;
         const meta = b.at(-1)[0] - RETRASO + j.quieto * 1000; j.t += dt * 1000; if (Math.abs(meta - j.t) > 900) j.t = meta; else j.t += (meta - j.t) * Math.min(1, dt * 1.5);
+        while (j.gestos.length && (j.t >= j.gestos[0][0] || j.gestos[0][0] > b.at(-1)[0])) j.gesto = j.gestos.shift()[1];
         let i = b.length - 2; while (i > 0 && b[i][0] > j.t) i--;
         const B = b[i], C = b[i + 1], A = b[i - 1] || B, D = b[i + 2] || C, k = Math.max(0, Math.min(1, (j.t - B[0]) / (C[0] - B[0])));
         const salto = Math.hypot(C[1] - B[1], C[2] - B[2], C[3] - B[3]) > 0.09 * (C[0] - B[0]) + 4; // volvió al aro: no se une con una línea
@@ -43,7 +45,7 @@ export function crearRivales(esc, cam, caja) {
       [...gente.values()].sort((a, b) => (a.d === b.d ? 0 : a.d - b.d)).forEach((j, i) => {
         if (i >= max || j.d > 260) return soltar(j);
         if (!j.f) { j.f = libres.pop() || crearPersonaje(esc); j.f.vestir(j.aspecto); j.f.reset(j.p); }
-        j.f.ver(j.d > 4.5); j.f.poner(j.p, j.v, j.g, !j.g && Math.abs(j.v.y) < 0.4, dt, t, { cam: cam.position });
+        j.f.ver(j.d > 4.5); j.f.poner(j.p, j.v, j.g, !j.g && Math.abs(j.v.y) < 0.4, dt, t, { cam: cam.position, gesto: j.gesto });
       });
       for (const j of gente.values()) if (j.hay) rotular(j.n, j.nombre, j.p);
     },

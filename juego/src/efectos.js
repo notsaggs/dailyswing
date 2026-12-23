@@ -24,7 +24,7 @@ export function crearEfectos(render, esc, cam) {
       p += paso * fract(sin(dot(vUv, vec2(12.98, 78.23))) * 43758.5);
       for (int i = 0; i < 26; i++) { vec2 q = (p - sol) * vec2(asp, 1.); s += step(.99999, texture2D(z, p).r) * exp(-dot(q, q) * 9.) * w; w *= .95; p += paso; }
       gl_FragColor = vec4(vec3(s / 15. * fuerza), 1.); }`);
-  let conRayos = true;
+  let conRayos = true, hayRayos = true;
   const mFinal = mat({
     t: val(null), z: val(null), b0: val(null), b1: val(null), b2: val(null), rayos: val(null), solCol: val(new THREE.Color('#ffd9a0')),
     inv: val(new THREE.Matrix4()), prev: val(new THREE.Matrix4()), cerca: val(cam.near), lejos: val(cam.far),
@@ -70,7 +70,7 @@ export function crearEfectos(render, esc, cam) {
       for (const n of niveles) { n.a.setSize(Math.max(1, w / n.div | 0), Math.max(1, h / n.div | 0)); n.b.setSize(n.a.width, n.a.height); }
       corte = true;
     },
-    nivel(o) { base.samples = o.msaa; base.dispose(); mFinal.defines.MUESTRAS = o.blur; mFinal.needsUpdate = true; conRayos = o.rayos; render.setRenderTarget(rayos); render.clear(); render.setRenderTarget(null); corte = true; },
+    nivel(o) { base.samples = o.msaa; base.dispose(); mFinal.defines.MUESTRAS = o.blur; mFinal.needsUpdate = true; conRayos = o.rayos; hayRayos = true; render.setRenderTarget(rayos); render.clear(); render.setRenderTarget(null); corte = true; },
     // Después de un salto de cámara no hay que desenfocar
     cortar() { corte = true; },
     dibujar(dt, o) {
@@ -86,7 +86,7 @@ export function crearEfectos(render, esc, cam) {
       cam.getWorldDirection(frente); const mira = frente.dot(o.dirSol);
       solP.copy(cam.position).addScaledVector(o.dirSol, 500).project(cam);
       const r = mRayos.uniforms; r.z.value = base.depthTexture; r.sol.value.set(solP.x / 2 + 0.5, solP.y / 2 + 0.5); r.asp.value = ancho / alto;
-      r.fuerza.value = Math.max(0, Math.min(1, (mira - 0.25) * 2.2)) * 0.3; if (conRayos) pasar(mRayos, rayos);
+      r.fuerza.value = Math.max(0, Math.min(1, (mira - 0.25) * 2.2)) * 0.3; if (conRayos && (r.fuerza.value > 0 || hayRayos)) { pasar(mRayos, rayos); hayRayos = r.fuerza.value > 0; } // con el sol a la espalda no hace falta
       const f = mFinal.uniforms;
       f.t.value = base.texture; f.z.value = base.depthTexture; niveles.forEach((n, i) => (f['b' + i].value = n.a.texture)); f.rayos.value = rayos.texture;
       f.solCol.value.copy(o.colSol); f.inv.value.copy(vp).invert(); f.prev.value.copy(previa);
