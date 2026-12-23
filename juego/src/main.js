@@ -34,10 +34,16 @@ async function pedirMapa(k) {
   } catch {}
   const mapa = k || claveActual(), semilla = semillas()[mapa]; return semilla === undefined ? null : { mapa, semilla }; // sin conexión, uno que ya se había cargado
 }
-const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), dado = suelto ? null : await pedirMapa(partes(pedido) ? pedido : ''), sinMapa = !suelto && !dado;
+const PREFIJO = 'colgado:v6:', marcaDe = (k) => { try { return JSON.parse(localStorage.getItem(PREFIJO + k)); } catch { return null; } };
+// Al entrar se abre el primer mapa del día que falta completar; si ya están todos, el último que abrió
+const porJugar = () => clavesDe(fechaHoy()).find((k) => comienza(k) <= ahora() && !marcaDe(k)) ?? claveActual();
+const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), elegir = () => (partes(pedido) ? pedido : consulta.has('sala') ? '' : porJugar()); // un enlace de sala sin mapa es del actual
+let dado = suelto ? null : await pedirMapa(elegir());
+if (dado && elegir() && !pedido && dado.mapa !== elegir()) dado = await pedirMapa(elegir()) ?? dado; // el reloj de la computadora estaba mal
+const alEntrar = claveActual(), sinMapa = !suelto && !dado;
 if (dado && pedido && dado.mapa !== pedido) { pedido = ''; const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); history.replaceState(null, '', u); }
 const fecha = suelto ? pedido : dado?.mapa ?? `${NOMBRES[Math.floor(Math.random() * NOMBRES.length)]}-${Math.random().toString(36).slice(2, 7)}`; // si no hay forma, uno de práctica
-const PREFIJO = 'colgado:v6:', CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
+const CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
 
 // Pantalla de carga: cada paso espera a que se dibuje, porque el cálculo que sigue ocupa todo el navegador
 const respiro = () => new Promise((ok) => { setTimeout(ok, 90); requestAnimationFrame(() => requestAnimationFrame(ok)); });
@@ -57,7 +63,6 @@ const fMio = crearPersonaje(esc, { fantasma: '#ffffff' });
 const vestir = (a) => { yo.vestir(a); fMio.vestir(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
 const rivales = crearRivales(esc, cam, $('nombres')); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
 
-const marcaDe = (k) => { try { return JSON.parse(localStorage.getItem(PREFIJO + k)); } catch { return null; } };
 let marca = marcaDe(fecha);
 
 let grabadora, estado = 'cargando', e = crearEstado(mundo), yaw = 0, pitch = 0.1, acum = 0, rastro = [], caidasPorTramo = [], tDemo = 0, tFin = 0, ultimo = 0, reloj = 0;
@@ -77,14 +82,14 @@ $('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document
 $('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); 
 $('aros').innerHTML = mundo.aros.map(() => '<i></i>').join('');
 function pintarMenu() {
-  if (!pedido && !sinMapa && estado === 'menu' && claveEn(ahora() - 2000) !== fecha && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // abrió otro mapa
+  if (!pedido && !sinMapa && estado === 'menu' && claveEn(ahora() - 2000) !== alEntrar && porJugar() !== fecha && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // abrió otro mapa
   const m = Math.ceil((TURNO - ahora() % TURNO) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
   $('falta').textContent = !hoy ? '' : T(`. Next map in ${falta}|. Próximo mapa en ${falta}`);
   pintarTurnos(hoy);
   $('marca').textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
 }
 // Los cuatro mapas de hoy: tu tiempo en los que hiciste, y la hora local en la que abre cada uno de los que faltan
-function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === claveActual()) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', k); location.href = u; }
+function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === porJugar() && !u.searchParams.has('sala')) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', k); location.href = u; }
 let turnosAntes = '';
 function pintarTurnos(hoy) {
   $('turnos').hidden = !hoy; if (!hoy) return;
@@ -97,7 +102,7 @@ function pintarTurnos(hoy) {
     const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('span'); n.textContent = o.n; d.textContent = o.dato; b.append(n, d);
     b.title = o.nombre; b.setAttribute('aria-label', o.nombre); b.disabled = o.cerrado; b.classList.toggle('hecho', o.hecho); if (o.aqui) b.setAttribute('aria-current', 'true'); else b.onclick = () => irAMapa(o.k); $('turnos').append(b);
   }
-  const falta = l.filter((o) => !o.cerrado && !o.hecho && !o.aqui).at(-1); $('otro-turno').hidden = !falta; // en la llegada, el siguiente que te falta
+  const falta = l.filter((o) => !o.cerrado && !o.hecho && !o.aqui)[0]; $('otro-turno').hidden = !falta; // en la llegada, el siguiente que te falta
   if (falta) { $('otro-turno').textContent = T(`Go to map ${falta.n}|Ir al mapa ${falta.n}`); $('otro-turno').onclick = () => irAMapa(falta.k); }
 }
 let tAviso;
@@ -139,7 +144,8 @@ async function copiar(texto) {
   const a = document.createElement('textarea'); a.value = texto; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok; // sin https no hay portapapeles moderno
 }
 $('invitar').onclick = async () => {
-  const u = new URL(location.href); u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', u);
+  const u = new URL(location.href); if (diario) { u.searchParams.delete('dia'); u.searchParams.set('mapa', fecha); } // todos al mismo mapa
+  u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', u);
   const ok = await copiar(u.href); $('invitar').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address from your browser|Copia la dirección del navegador'); setTimeout(pintarRanking, 2200);
 };
 for (const [id, d] of [['tabla-mapa', false], ['tabla-dia', true]]) $(id).onclick = () => { verDia = d; pintarRanking(); };
