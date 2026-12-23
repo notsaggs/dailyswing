@@ -13,7 +13,10 @@ La primera vez hace falta `npm install`: trae el simulador de Cloudflare que usa
 
 ## Publicar
 1. `npx wrangler login` (una sola vez, con tu cuenta de Cloudflare).
-2. `npx wrangler deploy`. Al terminar muestra la dirección del juego.
+2. `npx wrangler deploy`. Publica en https://dailyswing.lol.
+3. `node pruebas/publicado.mjs https://dailyswing.lol` comprueba que todo funcione.
+
+El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBHOOK`.
 
 ## Archivos
 - `juego/`: la página. No necesita compilarse.
