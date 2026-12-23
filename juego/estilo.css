@@ -148,4 +148,4 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 #mira-salir { background: #fff !important; color: var(--esmalte) !important; margin-left: 4px; }
 @media (max-width: 460px) { #mirando p { width: auto; flex: 1; padding-inline: 6px; } #mirando { width: calc(100vw - 24px); } #mirando button { min-width: 44px; padding: 0 10px; } }
 @media (max-width: 460px) { #menu .fila { gap: 10px; } #menu .fila .boton { padding-inline: 14px; font-size: 22px; } #menu .fila #jugar { padding-inline: 22px; } }
-@media (max-width: 460px) { #arriba { gap: 16px; } #arriba button, #arriba a { font-size: 17px; } }
+@media (max-width: 460px) { #arriba { gap: 0 12px; left: var(--margen); flex-wrap: wrap; justify-content: flex-end; } #arriba button, #arriba a { font-size: 16px; } }

@@ -1,7 +1,8 @@
 // Parte en línea del juego, para Cloudflare Workers. Un solo objeto guarda el ranking del día y pasa
 // las posiciones entre los jugadores de cada grupo. Los archivos de juego/ se sirven aparte y sin pasar por acá.
 import { DurableObject } from 'cloudflare:workers';
-import { generar, esFecha } from '../juego/src/mapa.js';
+import { generar, esFecha, temaDe, numeroDia } from '../juego/src/mapa.js';
+import { TEMAS } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
 import { sanear } from '../juego/src/aspecto.js';
 import { limpiarNombre, nombreFeo, inventarNombre } from '../juego/src/nombre.js';
@@ -17,6 +18,17 @@ export default {
     // Solo desde la propia página, para que otro sitio no gaste el cupo
     if (env.PRUEBAS !== 'si') { let h; try { h = new URL(req.headers.get('Origin')).host; } catch {} if (h !== url.host) return new Response('Origen no permitido', { status: 403 }); }
     return env.MUNDO.get(env.MUNDO.idFromName('mundo')).fetch(req);
+  },
+  // Mensaje diario en Discord. Sale a las 00:11 UTC: hasta las 00:10 todavía entran carreras de ayer
+  async scheduled(ev, env) {
+    if (!env.DISCORD_WEBHOOK) return;
+    const hoy = fechaDe(ev.scheduledTime), { top, total } = await env.MUNDO.get(env.MUNDO.idFromName('mundo')).podio(fechaDe(ev.scheduledTime - DIA));
+    const limpio = (n) => n.replace(/[\\*_~`|>#@[\]()]/g, '\\$&'), lista = top.map(([n, tics], i) => `${['🥇', '🥈', '🥉'][i]} ${limpio(n)}: ${(tics / 120).toFixed(2)} s`).join('\n');
+    const r = await fetch(env.DISCORD_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_mentions: { parse: [] }, embeds: [{
+      color: 0xffcb1f, title: `Day ${numeroDia(hoy)}: ${TEMAS[temaDe(hoy)].nombre.split('|')[0]}`, url: 'https://dailyswing.lol', description: "Today's map is live. Same race for everyone until 00:00 UTC.\n**[Play now](https://dailyswing.lol)**",
+      fields: total ? [{ name: `Yesterday's podium (${total} ${total === 1 ? 'player' : 'players'})`, value: lista }] : [],
+    }] }) });
+    if (!r.ok) throw new Error('Discord respondió ' + r.status);
   },
 };
 
@@ -108,6 +120,7 @@ export class Mundo extends DurableObject {
     this.tablas.set(f, t); this.sql.exec('DELETE FROM rastros WHERE fecha < ?', fechaDe(Date.now() - 3 * DIA));
     return t;
   }
+  podio(f) { const t = this.tabla(f); return { top: t.slice(0, 3).map((x) => [x.nombre, x.tics]), total: t.length }; }
   ranking(d, mapa) {
     if (!this.fechaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.gente.size };
     const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id);
