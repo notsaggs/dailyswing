@@ -23,7 +23,9 @@ const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let conEfectos = !quieto;
 try { const g = localStorage.getItem('colgado:efectos'); if (g) conEfectos = g === 'si'; } catch {}
 if (/[?&]fps\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('fps'); history.replaceState(null, '', u); } // enlaces viejos
-const consulta = new URLSearchParams(location.search), pedido = (consulta.get('mapa') || consulta.get('dia') || '').replace(/^(\d{4}-\d\d-\d\d)-1$/, '$1');
+const consulta = new URLSearchParams(location.search); let pedido = (consulta.get('mapa') || consulta.get('dia') || '').replace(/^(\d{4}-\d\d-\d\d)-1$/, '$1');
+// Un mapa que todavía no abrió no se puede jugar desde el enlace: se va al actual (en la computadora de desarrollo sí, para probarlo)
+if (location.hostname !== 'localhost' && partes(pedido) && comienza(pedido) > Date.now()) { pedido = ''; const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); history.replaceState(null, '', u); }
 const fecha = /^[\w-]{1,40}$/.test(pedido) ? pedido : claveActual();
 const PREFIJO = 'colgado:v6:', CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
 
@@ -38,7 +40,7 @@ try { vista = crearEscena(mundo, $('lienzo')); } catch (err) {
   throw err;
 }
 const { esc, cam, render } = vista; await avance(0.85);
-await document.fonts.load('150px Chango', '0123456789').catch(() => {}); // el número de la camiseta usa esta letra
+await Promise.all(['150px Chango', '18px Sofia'].map((f) => document.fonts.load(f, '0123456789').catch(() => {}))); // la camiseta usa la primera; la segunda, para que el menú no aparezca con otra letra
 const yo = crearPersonaje(esc);
 const fBot = crearPersonaje(esc, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(esc, { fantasma: '#ffffff' });
