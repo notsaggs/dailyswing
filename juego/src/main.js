@@ -220,7 +220,7 @@ function terminar() {
   enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
   $('copiar').textContent = T('Copy result|Copiar resultado');
   const emoji = { rapido: '🟩', medio: '🟨', lento: '🟧', caida: '🟥' };
-  $('copiar').dataset.base = $('copiar').dataset.texto = `Colgado ${diario ? numeroDia(fecha) : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
+  $('copiar').dataset.base = $('copiar').dataset.texto = `Dailyswing ${diario ? numeroDia(fecha) : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
   if (enviando) red.carrera(e.tick, grabadora.texto());
   tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0);
   setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); $('otra').focus(); pintarMenu(); } }, 900);

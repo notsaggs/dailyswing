@@ -21,6 +21,8 @@ html, body { height: 100%; overflow: hidden; background: #5db4e6; color: var(--b
 }
 
 h1, h2 { font: 400 clamp(60px, 13vw, 136px)/.92 Chango, sans-serif; letter-spacing: -.02em; margin-left: -.04em; }
+#menu h1 { font-size: min(100px, 9.6vw, calc((100vw - 2 * var(--margen)) / 7.3)); white-space: nowrap; }
+@media (max-width: 700px) { #menu h1 { font-size: calc((100vw - 2 * var(--margen)) / 7.3); } }
 h2 { font-size: clamp(36px, 6vw, 60px); margin-bottom: 14px; }
 
 .placa { display: inline-flex; align-items: stretch; margin: 18px 0 16px; background: var(--esmalte); border-radius: 6px; padding: 4px; box-shadow: 0 4px 0 var(--esmalte-oscuro); font-size: 22px; }
@@ -112,7 +114,7 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 
 /* Pantalla de carga: solo el título y el avance */
 #cargando { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 26px; background: var(--esmalte); transition: opacity .4s ease-in; } #cargando.fuera { opacity: 0; pointer-events: none; }
-.titulo { font: 400 clamp(44px, 8vw, 84px)/1 Chango, sans-serif; letter-spacing: -.02em; }
+.titulo { font: 400 min(12vw, clamp(44px, 7vw, 72px))/1 Chango, sans-serif; letter-spacing: -.02em; }
 #barra { width: min(240px, 60vw); height: 4px; border-radius: 2px; background: rgb(255 255 255 / .25); overflow: hidden; } #barra i { display: block; height: 100%; background: #fff; transform: scaleX(.12); transform-origin: left; transition: transform .35s ease-out; }
 #paso { max-width: 80vw; text-align: center; } #paso:empty { display: none; }
 
@@ -132,7 +134,7 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 #nombres span { position: absolute; left: 0; top: 0; font: 750 19px/1.1 Sofia, sans-serif; white-space: nowrap; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; will-change: transform; } #nombres .fantasma { color: #a9d4ff; }
 #noticia { position: absolute; left: var(--margen); bottom: 26px; font-weight: 700; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; } .tactil #noticia { bottom: auto; top: 128px; }
 .par { display: flex; flex-wrap: wrap; column-gap: 28px; } .ajuste input[type=range] { width: auto; height: auto; flex: 1; }
-@media (max-height: 760px) and (min-aspect-ratio: 1/1) { #menu h1 { font-size: clamp(56px, 10vw, 96px); } #menu .placa { margin: 12px 0 10px; } #menu .bajada { margin-bottom: 16px; font-size: 18px; } #menu .teclas { margin-bottom: 12px; } #marca { margin-top: 12px; } }
+@media (max-height: 760px) and (min-aspect-ratio: 1/1) { #menu h1 { font-size: clamp(46px, 7.4vw, 76px); } #menu .placa { margin: 12px 0 10px; } #menu .bajada { margin-bottom: 16px; font-size: 18px; } #menu .teclas { margin-bottom: 12px; } #marca { margin-top: 12px; } }
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) { #menu h1 { font-size: 46px; } #menu .placa { margin: 6px 0; font-size: 17px; } #menu .bajada { font-size: 16px; line-height: 1.3; margin-bottom: 8px; } #menu .teclas { font-size: 16px; line-height: 1.8; margin: 0 0 6px; } #fila-nombre { margin-bottom: 10px; } #nombre { padding: 7px 10px; } #marca { margin-top: 8px; } .enlaces .enlace { padding: 8px 0; } }
 .teclas { width: max-content; max-width: calc(100vw - 2 * var(--margen)); }
 #cuadros-seg:empty { display: none; }

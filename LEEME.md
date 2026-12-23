@@ -1,4 +1,4 @@
-# Colgado (nombre provisorio)
+# Dailyswing
 
 Carrera diaria con gancho. El mapa sale de la fecha (UTC), así que todos juegan el mismo.
 

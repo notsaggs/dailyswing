@@ -1,10 +1,10 @@
 {
-  "name": "colgado",
+  "name": "dailyswing",
   "description": "Daily grappling-hook race in the browser",
   "license": "MIT",
   "type": "module",
   "private": true,
-  "repository": "github:notsagxyz/colgado",
+  "repository": "github:notsagxyz/dailyswing",
   "scripts": {
     "start": "node servidor.mjs",
     "test": "node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/mapas.mjs 30"

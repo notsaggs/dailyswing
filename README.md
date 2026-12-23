@@ -1,4 +1,4 @@
-# Colgado
+# Dailyswing
 
 A daily grappling-hook race that runs in the browser. Everyone gets the same map, and it changes every day at 00:00 UTC.
 
