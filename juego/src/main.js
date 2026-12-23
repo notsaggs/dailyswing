@@ -11,8 +11,9 @@ import { crearRivales } from './rivales.js';
 import { crearGrabadora, fino } from './repeticion.js';
 import { limpiarNombre } from './nombre.js';
 import { T, idioma, segundos, traducirPagina, cambiarIdioma } from './idioma.js';
-import { GESTOS, crearRueda } from './gestos.js';
+import { GESTOS, SECRETO, crearRueda } from './gestos.js';
 import { crearLogros } from './logros.js';
+import { crearChat } from './chat.js';
 import * as sonido from './sonido.js';
 
 const $ = (id) => document.getElementById(id);
@@ -72,19 +73,25 @@ let tAviso;
 
 // ---------- En línea ----------
 let tabla = null, enviando = false;
+const chat = crearChat($('chat'), { enviar: (x) => { if (red.lista()) red.pedir('chat', { x }); return red.lista(); }, solo: () => !rivales.cuantos(), enCarrera: () => estado === 'jugando' });
+// Al escribir se sueltan los controles, pero la carrera sigue
+const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (const k in tecla) tecla[k] = false; chat.abrir(); };
 const red = crearRed(fecha, (o) => {
   if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; red.pedir('ranking'); if (diario) red.pedir('rival'); }
   else if (o.t === 'entra') rivales.entra(o); else if (o.t === 'sale') rivales.sale(o.n);
   else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a);
-  else if (o.t === 'corte') { rivales.vaciar(); if (enviando) $('puesto').textContent = T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva'); }
+  else if (o.t === 'ojos') ponerOjos(o.c);
+  else if (o.t === 'chat') chat.llego(o); else if (o.t === 'freno') chat.freno();
+  else if (o.t === 'corte') { rivales.vaciar(); ponerOjos(0); if (enviando) $('puesto').textContent = T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva'); }
   else if (o.t === 'ranking') tabla = o;
   else if (o.t === 'ver') llegoRepeticion(o);
-  else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival) fBot.vestir(o.aspecto); }
+  else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival && estado !== 'mirar') fBot.vestir(o.aspecto); }
   else if (o.t === 'puesto') { enviando = false; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; $('copiar').dataset.texto = $('copiar').dataset.base + `\n${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n${location.origin}`; red.pedir('ranking'); red.pedir('rival'); }
   else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s map counts for the leaderboard|Solo el mapa de hoy suma al ranking') : T('This race could not be verified|No se pudo validar esta carrera'); }
   else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') red.pedir('ranking'); }
   if (['sala', 'entra', 'sale', 'corte', 'ranking'].includes(o.t)) pintarRanking();
 });
+const ponerOjos = (c) => { $('ojos').hidden = !c; $('ojos').lastElementChild.textContent = c; }; // cuántos te están mirando
 let tNoticia; const noticia = (t) => { clearTimeout(tNoticia); $('noticia').textContent = t; tNoticia = setTimeout(() => ($('noticia').textContent = ''), 4000); };
 function pintarRanking() {
   const lista = $('puestos'), hay = red.lista() && diario && tabla?.mapa === fecha; lista.textContent = '';
@@ -127,7 +134,9 @@ function ayudar() {
 let gesto = 0, tGesto = 0;
 const logros = crearLogros($('logro'), () => sonido.tocar.justo());
 const puedeActuar = () => estado === 'final' || estado === 'jugando' && !e.gancho;
-const rueda = crearRueda($('rueda'), (n) => { if (!puedeActuar()) return; gesto = gesto === n ? 0 : n; tGesto = 0; });
+const con67 = () => { const a = vestuario.aspecto(); return a.prenda === 0 && a.numero === 67; }; // desbloquea el gesto secreto
+const actuar = (n) => { if (!puedeActuar() || n === SECRETO && !con67()) return; rueda.cerrar(); gesto = gesto === n && n !== SECRETO ? 0 : n; tGesto = 0; };
+const rueda = crearRueda($('rueda'), actuar, con67);
 const alternarRueda = () => (rueda.abierta() ? rueda.cerrar() : rueda.abrir());
 $('ir-gesto').onclick = alternarRueda;
 // Se corta al terminar, o si el jugador vuelve a moverse
@@ -137,7 +146,7 @@ function seguirGesto(dt) {
 }
 
 function empezar() {
-  gesto = 0; rueda.cerrar();
+  gesto = 0; rueda.cerrar(); chat.cerrar();
   grabadora = crearGrabadora(); document.body.classList.remove('con-tabla');
   e = crearEstado(mundo); yaw = 0; pitch = 0.1; acum = 0; caidasPorTramo = [];
   rastro = [foto(e)]; previo.set(e.x, e.y, e.z); pos.copy(previo); yo.reset(pos); yo.ver(true);
@@ -146,14 +155,18 @@ function empezar() {
   cambiar('jugando'); capturar();
 }
 function irAlMenu() {
-  gesto = 0; rueda.cerrar();
+  gesto = 0; rueda.cerrar(); chat.cerrar();
   document.exitPointerLock?.(); sonido.soplar(0); e = crearEstado(mundo); golpeFov = 0; destello = 0;
   cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(mundo.inicio); vista.cortar(); pintarMenu(); red.pedir('ranking'); $('jugar').focus();
 }
 
 // ---------- Mirar carreras ----------
 // Primero quienes corren ahora, después las repeticiones de los diez primeros; si no hay nadie, el bot
-let visto = null;
+let visto = null, tMiro = 0, volverA = 0; // volverA: a quién se miraba en vivo cuando terminó su carrera
+// Quien corre ahora se ve normal; las repeticiones, como fantasma, para no confundirlas
+const figura = () => (visto.puesto || visto.rastro && rivales.corriendo().length ? fBot : yo);
+// El servidor le muestra al otro que lo miran. Espera un momento, por si se está pasando de uno a otro
+const avisarMiro = (n) => { clearTimeout(tMiro); tMiro = setTimeout(() => red.pedir('miro', { n }), 350); };
 const claveDe = (o) => (o.n ? 'v' + o.n : o.puesto ? 'p' + o.puesto : 'bot');
 function carrerasParaVer() {
   const l = rivales.corriendo().map((j) => ({ n: j.n, nombre: j.nombre }));
@@ -161,23 +174,25 @@ function carrerasParaVer() {
   return l.length ? l : [{ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }];
 }
 function verCarrera(o) {
-  visto = { ...o, t: 0, hechos: 0, sin: 0, nuevo: true }; yo.ver(false);
+  visto = { ...o, t: 0, hechos: 0, sin: 0, nuevo: true }; yo.ver(false); fBot.ver(false); avisarMiro(o.n || 0);
   $('mira-nombre').textContent = o.nombre; $('mira-dato').textContent = '';
   if (o.puesto) red.pedir('ver', { puesto: o.puesto }); else if (o.rastro) yo.vestir(vestuario.aspecto());
 }
 function llegoRepeticion(o) {
   if (estado !== 'mirar' || visto.puesto !== o.puesto || visto.rastro) return;
   if (!o.rastro) return pasarCarrera(1);
-  Object.assign(visto, { rastro: o.rastro, nombre: o.nombre, tics: o.tics, nuevo: true, sin: 0 }); $('mira-nombre').textContent = o.nombre; yo.vestir(o.aspecto);
+  Object.assign(visto, { rastro: o.rastro, nombre: o.nombre, tics: o.tics, nuevo: true, sin: 0 }); $('mira-nombre').textContent = o.nombre; fBot.vestir(o.aspecto);
 }
-function pasarCarrera(d) {
+function pasarCarrera(d, sola) {
+  volverA = sola && visto.n ? visto.n : 0;
   const l = carrerasParaVer(), i = l.findIndex((o) => claveDe(o) === claveDe(visto));
   if (i < 0 || l.length > 1) verCarrera(l[i < 0 ? 0 : (i + d + l.length) % l.length]); // si es la única, sigue sin volver a empezar
 }
 function irAMirar() { sonido.despertar(); document.body.classList.remove('con-tabla'); fBot.ver(false); fMio.ver(false); cambiar('mirar'); verCarrera(carrerasParaVer()[0]); $('mira-despues').focus(); }
-function dejarDeMirar() { yo.vestir(vestuario.aspecto()); visto = null; irAlMenu(); $('ir-mirar').focus(); }
+function dejarDeMirar() { yo.vestir(vestuario.aspecto()); fBot.vestir(rival?.aspecto); volverA = 0; visto = null; avisarMiro(0); irAlMenu(); $('ir-mirar').focus(); }
 $('ir-mirar').onclick = irAMirar; $('mira-salir').onclick = dejarDeMirar; $('mira-antes').onclick = () => pasarCarrera(-1); $('mira-despues').onclick = () => pasarCarrera(1);
 function mirarCuadro(dt) {
+  if (volverA && rivales.uno(volverA)?.hay) { const j = rivales.uno(volverA); volverA = 0; verCarrera({ n: j.n, nombre: j.nombre }); }
   const j = visto.n && rivales.uno(visto.n); let gancho = null, hay = false;
   if (visto.n && j?.hay) { pos.copy(j.p); vel.copy(j.v); gancho = j.g; hay = true; }
   else if (visto.rastro) {
@@ -185,7 +200,7 @@ function mirarCuadro(dt) {
     const m = leerRastro(visto.rastro, visto.t); pos.copy(m.p); vel.copy(m.v); if (m.fin) vel.set(0, 0, 0); gancho = m.g; hay = true;
   }
   if (!hay) { // terminó, se fue o la repetición no llega: espera un poco y pasa a otra
-    visto.sin += dt; vel.set(0, 0, 0); if (visto.n && !j || visto.sin > 3.5) { if (visto.puesto) verCarrera({ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }); else pasarCarrera(1); } return;
+    visto.sin += dt; vel.set(0, 0, 0); if (visto.n && !j || visto.sin > 3.5) { if (visto.puesto) verCarrera({ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }); else pasarCarrera(1, true); } return;
   }
   visto.sin = 0; const h = Math.hypot(vel.x, vel.z);
   // Qué aro le toca: avanza al pasar cerca, y si empezaste a mirar por la mitad busca el más próximo
@@ -193,22 +208,23 @@ function mirarCuadro(dt) {
   if (visto.nuevo || Math.hypot(pos.x - mundo.inicio.x, pos.z - mundo.inicio.z) < 25) { const d = mundo.aros.map(lejos); visto.hechos = Math.hypot(pos.x - mundo.inicio.x, pos.z - mundo.inicio.z) < 60 ? 0 : d.indexOf(Math.min(...d)); }
   const a = mundo.aros[visto.hechos]; if (a && lejos(a) < a.r + 3) visto.hechos++;
   const s = mundo.aros[visto.hechos], meta = h > 3 || !s ? (h > 3 ? Math.atan2(-vel.x, -vel.z) : yaw) : Math.atan2(-(s.x - pos.x), -(s.z - pos.z));
-  if (visto.nuevo) { visto.nuevo = false; yaw = meta; foco.copy(pos); inclina = 0; yo.reset(pos); vista.cortar(); }
+  if (visto.nuevo) { visto.nuevo = false; yaw = meta; foco.copy(pos); inclina = 0; figura().reset(pos); vista.cortar(); }
   yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2.6);
-  yo.ver(!visto.n); if (!visto.n) yo.poner(pos, vel, gancho, h < 1, dt, reloj, { cam: cam.position });
-  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.nombre, pos);
+  const f = figura(); yo.ver(!visto.n && f === yo); fBot.ver(!visto.n && f === fBot); if (!visto.n) f.poner(pos, vel, gancho, h < 1, dt, reloj, { cam: cam.position });
+  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.nombre, pos, f === fBot ? 'fantasma' : '');
   const que = visto.n ? T('Live|En vivo') : visto.puesto ? `${T('Rank|Puesto')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
   if ($('mira-dato').textContent !== dato) $('mira-dato').textContent = dato;
 }
 // Vestuario: el personaje posa en la terraza de salida, y arrastrando se lo gira
-let giroV = 0, metaV = 0, arrastre = null;
-function abrirVestuario() { cambiar('vestuario'); sonido.despertar(); giroV = 2.4; metaV = 0.35; e = crearEstado(mundo); pos.set(e.x, e.y, e.z); yo.reset(pos); yo.ver(true); fBot.ver(false); fMio.ver(false); vista.cortar(); vestuario.abrir(); $('listo').focus(); }
-function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); const a = vestuario.aspecto(); if (a.prenda === 0 && a.numero === 67) logros.dar('fr'); }
+let giroV = 0, metaV = 0, arrastre = null, era67 = false, t67 = 0;
+function abrirVestuario() { cambiar('vestuario'); era67 = false; t67 = 0; sonido.despertar(); giroV = 2.4; metaV = 0.35; e = crearEstado(mundo); pos.set(e.x, e.y, e.z); yo.reset(pos); yo.ver(true); fBot.ver(false); fMio.ver(false); vista.cortar(); vestuario.abrir(); $('listo').focus(); }
+function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); if (con67()) logros.dar('fr'); }
 $('lienzo').addEventListener('pointerdown', (ev) => { if (estado === 'vestuario') { arrastre = ev.clientX; $('lienzo').setPointerCapture(ev.pointerId); } });
 $('lienzo').addEventListener('pointermove', (ev) => { if (arrastre !== null) { metaV += (ev.clientX - arrastre) * 0.012; arrastre = ev.clientX; } });
 for (const n of ['pointerup', 'pointercancel']) $('lienzo').addEventListener(n, () => (arrastre = null));
 function posar(dt) {
-  giroV += (metaV - giroV) * (1 - Math.exp(-dt * 9)); vel.set(0, 0, 0); yo.mirar(giroV); yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position });
+  giroV += (metaV - giroV) * (1 - Math.exp(-dt * 9)); vel.set(0, 0, 0); const es = con67(); if (es !== era67) { era67 = es; t67 = es ? GESTOS[SECRETO - 1].dura : 0; } t67 -= dt; // al ponerse el 67 lo muestra
+  yo.mirar(giroV); yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position, gesto: t67 > 0 ? SECRETO : 0 });
   const alto = innerHeight > innerWidth, d = alto ? 6.6 : 5.2;
   cam.position.set(pos.x, pos.y + 0.75, pos.z - d); cam.lookAt(pos.x, pos.y + 0.28, pos.z); cam.fov = 34;
   cam.setViewOffset(innerWidth, innerHeight, alto ? 0 : -innerWidth * 0.19, alto ? innerHeight * 0.29 : 0, innerWidth, innerHeight); cam.updateMatrixWorld();
@@ -220,7 +236,7 @@ function capturar() {
   const comun = () => { try { $('lienzo').requestPointerLock()?.catch?.(() => {}); } catch {} };
   try { $('lienzo').requestPointerLock({ unadjustedMovement: true })?.catch?.((err) => { if (err.name === 'NotSupportedError') comun(); }); } catch { comun(); }
 }
-function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); rueda.cerrar(); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
+function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); rueda.cerrar(); chat.cerrar(); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
 function terminar() {
   logros.dar('llegada');
   const t = tiempo(e), antes = marca, bot = mundo.bot, record = !antes || t < antes.tiempo;
@@ -241,11 +257,11 @@ function terminar() {
   $('copiar').dataset.base = $('copiar').dataset.texto = `Dailyswing ${diario ? numeroDia(fecha) : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
   if (enviando) red.carrera(e.tick, grabadora.texto());
   tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0);
-  setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); $('otra').focus(); pintarMenu(); } }, 900);
+  setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); if (!chat.abierto()) $('otra').focus(); pintarMenu(); } }, 900);
 }
 
 document.addEventListener('pointerlockerror', () => { if (estado === 'jugando') avisar(T('Click to look around|Haz clic para mover la vista')); });
-for (const [id, f] of [['b-dash', () => (pideDash = true)], ['b-salto', () => (pideSalto = true)], ['b-gesto', alternarRueda]]) $(id).addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (estado === 'jugando') f(); });
+for (const [id, f] of [['b-dash', () => (pideDash = true)], ['b-salto', () => (pideSalto = true)], ['b-gesto', alternarRueda], ['b-chat', escribir]]) $(id).addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (estado === 'jugando') f(); });
 try { sens = Number(localStorage.getItem('colgado:sens')) || 1; } catch {}
 $('sens').value = sens;
 $('efectos').checked = conEfectos;
@@ -269,9 +285,10 @@ addEventListener('keydown', (ev) => {
   if (estado === 'vestuario' && ev.code === 'Escape') cerrarVestuario();
   if (estado === 'mirar') { if (ev.code === 'Escape') dejarDeMirar(); else if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') pasarCarrera(-1); else if (ev.code === 'ArrowRight' || ev.code === 'KeyD') pasarCarrera(1); }
   const n = /^(?:Digit|Numpad)([1-9])$/.exec(ev.code)?.[1];
-  if (n <= GESTOS.length && !ev.repeat && puedeActuar()) { rueda.cerrar(); gesto = gesto === +n ? 0 : +n; tGesto = 0; }
+  if (n && !ev.repeat && (estado === 'jugando' || estado === 'final')) { if (n < SECRETO) actuar(+n); else if (n === '6' || n === '7') actuar(SECRETO); }
   if (ev.code === 'KeyE' && !ev.repeat && (estado === 'jugando' || estado === 'final')) rueda.abrir();
   if (ev.code === 'Escape' && rueda.abierta()) rueda.cerrar();
+  if (!ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === 'KeyT' && ['jugando', 'pausa', 'final', 'mirar'].includes(estado) || ev.code === 'Enter' && estado === 'jugando')) { ev.preventDefault(); return escribir(); }
   if (estado !== 'jugando') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault();
   if (ev.repeat) return;
@@ -285,7 +302,7 @@ addEventListener('keydown', (ev) => {
 });
 addEventListener('keyup', (ev) => { tecla[ev.code] = false; if (ev.code === 'KeyE' && rueda.abierta()) rueda.soltar(); });
 const lienzo = $('lienzo');
-lienzo.addEventListener('mousedown', (ev) => { if (rueda.abierta()) return rueda.soltar(); if (estado === 'jugando' && ev.button === 2 && !tactil) pideDash = true; if (estado === 'jugando' && ev.button === 0 && !tactil) { apretando = toque = true; if (!document.pointerLockElement) capturar(); } });
+lienzo.addEventListener('mousedown', (ev) => { chat.cerrar(); if (rueda.abierta()) return rueda.soltar(); if (estado === 'jugando' && ev.button === 2 && !tactil) pideDash = true; if (estado === 'jugando' && ev.button === 0 && !tactil) { apretando = toque = true; if (!document.pointerLockElement) capturar(); } });
 addEventListener('mouseup', (ev) => { if (ev.button === 0) apretando = false; });
 const filtro = crearFiltro((dx, dy) => (rueda.abierta() ? rueda.mover(dx, dy) : girar(dx, dy, 0.0023 * sens)));
 addEventListener('mousemove', (ev) => { if (estado === 'jugando' && !tactil) filtro.mover(ev.movementX, ev.movementY, ev.timeStamp); });
@@ -293,7 +310,7 @@ document.addEventListener('pointerlockchange', (ev) => { filtro.reiniciar(ev.tim
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 addEventListener('contextmenu', (ev) => ev.preventDefault());
 // Táctil: el dedo de la derecha engancha, cualquier dedo que se arrastra gira la vista
-lienzo.addEventListener('touchstart', (ev) => { ev.preventDefault(); if (rueda.abierta()) return rueda.cerrar(); for (const t of ev.changedTouches) { const engancha = t.clientX > innerWidth * 0.42; dedos.set(t.identifier, { x: t.clientX, y: t.clientY, engancha }); if (engancha && estado === 'jugando') toque = true; } }, { passive: false });
+lienzo.addEventListener('touchstart', (ev) => { ev.preventDefault(); if (chat.abierto()) return chat.cerrar(); if (rueda.abierta()) return rueda.cerrar(); for (const t of ev.changedTouches) { const engancha = t.clientX > innerWidth * 0.42; dedos.set(t.identifier, { x: t.clientX, y: t.clientY, engancha }); if (engancha && estado === 'jugando') toque = true; } }, { passive: false });
 lienzo.addEventListener('touchmove', (ev) => { ev.preventDefault(); if (estado !== 'jugando') return; for (const t of ev.changedTouches) { const d = dedos.get(t.identifier); if (d) { girar(t.clientX - d.x, t.clientY - d.y, 0.0052); d.x = t.clientX; d.y = t.clientY; } } }, { passive: false });
 for (const n of ['touchend', 'touchcancel']) lienzo.addEventListener(n, (ev) => { for (const t of ev.changedTouches) dedos.delete(t.identifier); });
 
@@ -378,6 +395,7 @@ function flechaAlAro() {
 // Rendimiento en pantalla: apagado salvo que se active en la pausa
 let nVuelo = 0, ultVuelo = null;
 let verFps = false; try { verFps = localStorage.getItem('colgado:fps') === 'si'; } catch {}
+$('ver-chat').checked = chat.activo(); $('b-chat').hidden = !chat.activo(); $('ver-chat').onchange = () => { chat.activar($('ver-chat').checked); $('b-chat').hidden = !chat.activo(); };
 $('ver-fps').checked = verFps; $('ver-fps').onchange = () => { verFps = $('ver-fps').checked; $('cuadros-seg').hidden = !verFps; $('cuadros-seg').textContent = ''; tFps = 0; try { localStorage.setItem('colgado:fps', verFps ? 'si' : 'no'); } catch {} };
 let nFps = 0, tFps = 0, peor = 0, antesFps = 0; $('cuadros-seg').hidden = !verFps;
 function contar(ms) { peor = Math.max(peor, ms - antesFps); antesFps = ms; nFps++; if (ms - tFps > 500) { if (tFps) $('cuadros-seg').textContent = `${Math.round(nFps * 1000 / (ms - tFps))} fps, ${T('worst frame|peor cuadro')} ${Math.round(peor)} ms, ${vista.info()}`; tFps = ms; nFps = peor = 0; } }

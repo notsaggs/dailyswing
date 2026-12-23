@@ -39,6 +39,18 @@ const c = await conectar('Caro', { sala: 'amigos' }); assert.equal((await c.espe
 b.manda({ t: 'm', e: 1, q: [[1, 2, 3, 4], [80, 2, 3, 4, 5, 6, 7]] }); assert.deepEqual((await a.espera('m')).q[1], [80, 2, 3, 4, 5, 6, 7]);
 b.manda({ t: 'm', e: 1, q: [['x', 2, 3, 4]] }); // inválido: no se reenvía
 
+// Chat: llega limpio al grupo, no sale de la sala, y se frena a quien repite o va muy rápido
+b.manda({ t: 'chat', x: '  hola\n  <b>che</b>\u202e ' }); let m = await a.espera('chat'); assert.deepEqual([m.nombre, m.x, m.yo], ['bBetob', 'hola <b>che</b>', undefined]); assert.equal((await b.espera('chat')).yo, 1);
+b.manda({ t: 'chat', x: 'fvck fuck F.U puta computadora grape mira discord.gg/abc y https://x.co/1' }); assert.equal((await a.espera('chat')).x, 'fvck *** F.U *** computadora grape mira *** y ***');
+b.manda({ t: 'chat', x: 7 }); b.manda({ t: 'chat', x: ' \n ' }); b.manda({ t: 'chat', x: 'ñ'.repeat(300) }); assert.equal((await a.espera('chat')).x.length, 90);
+b.manda({ t: 'chat', x: 'cuarto seguido' }); await b.espera('freno'); assert.equal(a.cola.filter((x) => x.t === 'chat').length, 0); assert.equal(c.cola.filter((x) => x.t === 'chat').length, 0, 'el chat no sale de la sala'); await new Promise((ok) => setTimeout(ok, 2500)); // recupera el cupo de mensajes
+
+// Ojito: el mirado sabe cuántos lo miran, y se descuenta al dejar de mirar o al irse
+const nAna = s.gente[0].n; b.cola.length = a.cola.length = 0;
+b.manda({ t: 'miro', n: nAna }); assert.equal((await a.espera('ojos')).c, 1); b.manda({ t: 'miro', n: 0 }); assert.equal((await a.espera('ojos')).c, 0);
+const d = await conectar('Dana'); await d.espera('sala'); d.manda({ t: 'miro', n: nAna }); assert.equal((await a.espera('ojos')).c, 1); d.ws.close(); assert.equal((await a.espera('ojos')).c, 0);
+c.manda({ t: 'miro', n: nAna }); a.manda({ t: 'miro', n: nAna }); await new Promise((ok) => setTimeout(ok, 1500)); assert.equal(a.cola.filter((x) => x.t === 'ojos').length, 0, 'ni desde otra sala ni a uno mismo'); a.cola.length = b.cola.length = 0;
+
 const [rapida, lenta] = [carreras[0], carreras.at(-1)];
 a.manda({ t: 'carrera', mapa, datos: lenta.datos }); let p = await a.espera('puesto'); assert.deepEqual([p.puesto, p.total, p.tics], [1, 1, lenta.tics]); assert.equal((await b.espera('llego')).nombre, 'Ana');
 b.manda({ t: 'rival', mapa }); let r = await b.espera('rival'); assert.equal(r.nombre, 'Ana'); assert(r.rastro.length > 100);
@@ -57,4 +69,4 @@ const muchos = await Promise.all(Array.from({ length: 9 }, (_, i) => conectar('J
 const cerro = new Promise((ok) => (muchos[0].ws.onclose = (ev) => ok(ev.code))); for (let i = 0; i < 400; i++) muchos[0].manda({ t: 'm', e: 1, q: [] }); assert.equal(await cerro, 1008);
 b.ws.close(); await a.espera('sale');
 for (const j of [a, c, feo, ...muchos]) j.ws.close();
-console.log('en línea: sala, amigos, posiciones, ranking, fantasma, rechazos y límites bien'); process.exit(0);
+console.log('en línea: sala, amigos, posiciones, ranking, fantasma, chat, ojito, rechazos y límites bien'); process.exit(0);

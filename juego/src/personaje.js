@@ -77,10 +77,21 @@ function tela(esc, { n, largo, ancho, cols, curva, borde }) {
   };
 }
 
+// El 6 y el 7 del gesto secreto: uno sobre cada mano, y copias que suben y se borran
+let dosCifras = null;
+function cifra(i) {
+  dosCifras ||= ['6', '7'].map((n) => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '96px Chango, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    x.strokeStyle = TINTA; x.lineWidth = 20; x.strokeText(n, 64, 68); x.fillStyle = '#ffcb1f'; x.fillText(n, 64, 68); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dosCifras[i], transparent: true, depthWrite: false, fog: false })); s.renderOrder = 10; s.visible = false; return s;
+}
+
 const PERFIL = [[0.001, -0.32], [0.33, -0.32], [0.345, -0.27], [0.315, -0.05], [0.265, 0.16], [0.21, 0.28], [0.12, 0.345], [0.001, 0.36]];
 const radioEn = (y) => { for (let i = 1; i < PERFIL.length - 1; i++) { const [a, ya] = PERFIL[i], [b, yb] = PERFIL[i + 1]; if (y >= ya && y <= yb) return a + (b - a) * (y - ya) / (yb - ya); } return 0.3; };
 const lathe = (l, ...o) => new THREE.LatheGeometry(l.map(([x, y]) => new THREE.Vector2(x, y)), ...o);
 
+const RITMO67 = 7.5;
 export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo); esc.add(g);
   const matF = fantasma && new THREE.MeshBasicMaterial({ color: fantasma, transparent: true, opacity: 0.36 });
@@ -224,7 +235,24 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       return [Math.abs(s) * 0.07, s * 0.15, Math.sin(b / 2) * 0.55];
     },
     (t, dt) => { const s = Math.abs(Math.sin(t * 6.4)), r = Math.sin(t * 17) * 0.07; pose(dt, { I: [-0.4 + r, 1.06, -0.12], D: [0.4 + r, 1.06, -0.12], pI: [s * 0.5, -s * 1.1], pD: [s * 0.3, -s * 0.9], abre: 0.14, cab: 0.24 }); return [s * 0.3, 0, 0]; },
+    // 67: las palmas hacia arriba suben y bajan, una por vez
+    (t, dt) => { const s = Math.sin(t * RITMO67); pose(dt, { I: [-0.68, 0.06 + s * 0.27, -0.36], D: [0.68, 0.06 - s * 0.27, -0.36], pI: [0.06, -0.12], pD: [0.06, -0.12], abre: 0.12, cab: 0.03, lad: -s * 0.13 }); return [Math.abs(s) * 0.03, -s * 0.07, 0]; },
   ];
+  // Las cifras se leen 6 y 7 desde donde mira la cámara, así que cambian de mano si se la ve de frente
+  let cifras = null, cruzadas = false;
+  function numerar(cam, empieza) {
+    if (!cifras) { cifras = [0, 1].map((i) => [0, 1, 2].map(() => { const s = cifra(i); esc.add(s); return s; })); }
+    tmp.copy(g.position).sub(cam); const lado = (tmp.z * der.x - tmp.x * der.z) / (Math.hypot(tmp.x, tmp.z) || 1); if (empieza || Math.abs(lado) > 0.35) cruzadas = lado > 0;
+    const entra = Math.min(1, tG / 0.18);
+    cifras.forEach((l, i) => {
+      const m = cruzadas ? 1 - i : i; manos[m].getWorldPosition(agarre); agarre.y += 0.42; agarre.addScaledVector(der, m ? 0.16 : -0.16); const ciclo = tG * RITMO67 / (Math.PI * 2) - (m ? 0.75 : 0.25), n = Math.floor(ciclo); // la mano llega arriba en cada entero
+      l.forEach((s, k) => {
+        s.visible = g.visible; if (!k) { s.position.copy(agarre); s.scale.setScalar(0.62 * entra); return; }
+        const f = (ciclo - n + k - 1) / 2; s.visible &&= n - k + 1 >= 0; s.position.copy(agarre); s.position.y = g.position.y + 0.85 + f * 1.2; s.material.opacity = (1 - f) * 0.85; s.scale.setScalar(0.42 - f * 0.14);
+      });
+    });
+  }
+  const sinCifras = () => cifras?.forEach((l) => l.forEach((s) => (s.visible = false)));
 
   function poner(p, vel, gancho, piso, dt, t, { dash = false, cam = null, gesto = 0 } = {}) {
     g.position.copy(p); if (gesto !== gAntes) { gAntes = gesto; tG = 0; if (gesto) vuelta = 0; } tG += dt; const actua = !dash && !gancho && baila[gesto];
@@ -268,6 +296,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       manos[1].getWorldPosition(agarre); tmp.copy(gancho).sub(agarre); const l = tmp.length();
       soga.position.copy(agarre).addScaledVector(tmp, 0.5); soga.quaternion.setFromUnitVectors(eje, tmp.normalize()); soga.scale.set(0.05, l, 0.05);
     }
+    if (actua && gesto === 5 && cam) numerar(cam, tG <= dt); else if (cifras) sinCifras();
     if (cam) {
       conColas.forEach((c) => c.mover(cuerpo.localToWorld(c === capa[0] ? agarre.set(0, 0.29, 0.25) : agarre.set(-0.1, 0.31, 0.27)), cuerpo, dt, t, v));
       estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.mover(agarre, cam, dt); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26; });
@@ -276,7 +305,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   return {
     g, poner, vestir, voltear: () => { vuelta = 1; },
     mirar(yaw) { fr.set(-Math.sin(yaw), 0, -Math.cos(yaw)); frAntes.copy(fr); ladeo = 0; vuelta = 0; },
-    ver(s) { g.visible = visible = s; if (!s) soga.visible = false; colas.forEach((c) => (c.m.visible = s && conColas.includes(c))); if (!s) estelas.forEach((c) => (c.m.visible = false)); },
+    ver(s) { g.visible = visible = s; if (!s) { soga.visible = false; sinCifras(); } colas.forEach((c) => (c.m.visible = s && conColas.includes(c))); if (!s) estelas.forEach((c) => (c.m.visible = false)); },
     reset(p) { colas.forEach((c) => c.reset(p)); estelas.forEach((c) => c.reset(p)); vuelta = 0; },
   };
 }

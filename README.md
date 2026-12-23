@@ -14,9 +14,9 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 
 - **Swing for speed.** A well-timed release gains more than holding forward or spamming the dash.
 - **A new map every day.** Five themes: floating town, snow village, red canyon, night city and jungle ruins.
-- **Live races.** See other players run the same map, or open a private room with friends.
+- **Live races.** See other players run the same map, or open a private room with friends. Chat with them and mute anyone; messages are not stored.
 - **Daily leaderboard.** The server replays the inputs of every race before accepting its time.
-- **Spectate.** Watch whoever is racing now, or the replays of today's top ten.
+- **Spectate.** Watch whoever is racing now, or the replays of today's top ten. An eye shows how many people are watching you.
 - **Your own character.** Face, hair, outfit and extras.
 - English and Spanish, desktop and mobile.
 
@@ -29,6 +29,7 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 | Space | Jump, and once more in the air |
 | Shift or right click | Dash |
 | 1 to 4, or hold E | Emotes |
+| T or Enter | Chat with the players on your map |
 | Mouse | Look |
 | A / D / S | Lean, brake |
 | Q / R | Back to the last ring, restart |

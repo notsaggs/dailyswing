@@ -2,7 +2,7 @@
 import { T } from './idioma.js';
 
 const LOGROS = {
-  fr: ['are u fr?', 'Wear number 67|Te pusiste el 67'],
+  fr: ['are u fr?', 'Secret emote unlocked|Desbloqueaste una animación secreta'],
   llegada: ['First landing|Primer aterrizaje', 'Finish your first race|Terminaste tu primera carrera'],
   caidas: ['Gravity wins|Gana la gravedad', 'Fall 10 times|Te caíste 10 veces'],
 };

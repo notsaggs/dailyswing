@@ -30,6 +30,7 @@
   <div id="aviso"></div>
   <div id="mira"></div>
   <div id="flecha"><svg viewBox="0 0 40 40"><path d="M20 4 36 32 20 25 4 32Z"/></svg></div>
+  <div id="ojos" hidden><svg viewBox="0 0 34 24"><path d="M2 12C6 5 11 2 17 2s11 3 15 10c-4 7-9 10-15 10S6 19 2 12Z"/><circle cx="17" cy="12" r="5"/></svg><b></b></div>
   <div id="carga">Dash</div>
   <div id="velocidad"><b>0</b> km/h</div>
   <div id="ayuda"></div>
@@ -38,7 +39,14 @@
 
 <div id="botones"><button id="volver" data-es="Volver al aro">Back to ring</button><button id="pausar" data-es="Pausa">Pause</button></div>
 
-<div id="saltos"><button id="b-gesto" data-es="Gesto">Emote</button><button id="b-salto" data-es="Saltar">Jump</button><button id="b-dash">Dash</button></div>
+<div id="saltos"><button id="b-chat">Chat</button><button id="b-gesto" data-es="Gesto">Emote</button><button id="b-salto" data-es="Saltar">Jump</button><button id="b-dash">Dash</button></div>
+
+<section id="chat" aria-label="Chat">
+  <div id="lineas" role="log"></div>
+  <p id="chat-pista" data-es="Elige un nombre para silenciarlo" hidden>Select a name to mute it</p>
+  <input id="escribir" maxlength="90" autocomplete="off" enterkeyhint="send" aria-label="Message" data-es-label="Mensaje" hidden>
+  <button id="ir-chat" class="enlace">Chat</button>
+</section>
 
 <main id="menu">
   <h1>Dailyswing</h1>
@@ -85,6 +93,7 @@
     <dt data-es="A y D">A and D</dt><dd data-es="Inclinarte a los lados">Lean sideways</dd>
     <dt>S</dt><dd data-es="Frenar">Brake</dd>
     <dt data-es="1 a 4, o E">1 to 4, or E</dt><dd data-es="Animaciones. Con E eliges en la rueda">Emotes. Hold E for the wheel</dd>
+    <dt data-es="T o Enter">T or Enter</dt><dd data-es="Escribir en el chat">Write in the chat</dd>
     <dt>Q</dt><dd data-es="Volver al último aro">Back to the last ring</dd>
     <dt>R</dt><dd data-es="Empezar de nuevo">Restart</dd>
   </dl>
@@ -92,6 +101,7 @@
   <label class="ajuste"><span data-es="Volumen del viento">Wind volume</span> <input id="viento" type="range" min="0" max="1" step="0.05"></label>
   <div class="par"><label class="ajuste"><span data-es="Gráficos">Graphics</span> <select id="graficos"><option value="auto" data-es="Automático">Auto</option><option value="2" data-es="Alto">High</option><option value="1" data-es="Medio">Medium</option><option value="0" data-es="Bajo">Low</option></select></label>
   <label class="ajuste"><input id="efectos" type="checkbox"> <span data-es="Efectos de velocidad">Speed effects</span></label>
+  <label class="ajuste"><input id="ver-chat" type="checkbox"> <span data-es="Ver chat">Show chat</span></label>
   <label class="ajuste"><input id="ver-fps" type="checkbox"> <span data-es="Ver FPS">Show FPS</span></label></div>
   <button id="seguir" class="boton" data-es="Seguir">Resume</button>
   <p class="enlaces"><button id="reiniciar" class="enlace" data-es="Empezar de nuevo">Restart</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>

@@ -5,7 +5,7 @@ import { generar, esFecha, temaDe, numeroDia } from '../juego/src/mapa.js';
 import { TEMAS } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
 import { sanear } from '../juego/src/aspecto.js';
-import { limpiarNombre, nombreFeo, inventarNombre } from '../juego/src/nombre.js';
+import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje } from '../juego/src/nombre.js';
 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5;
 const ROL_AVISO = '1585405309655056464'; // rol "Daily map" del Discord: solo lo tiene quien pidió el aviso
@@ -41,7 +41,7 @@ export class Mundo extends DurableObject {
       CREATE TABLE IF NOT EXISTS rastros (fecha TEXT, id TEXT, rastro TEXT, PRIMARY KEY (fecha, id)) WITHOUT ROWID;`);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // no despierta al objeto
     // Al despertar, los jugadores conectados se recuperan de lo guardado en cada conexión
-    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.mundos = new Map();
+    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.mundos = new Map(); this.charla = new WeakMap();
     for (const ws of ctx.getWebSockets()) { const d = ws.deserializeAttachment(); if (d) this.sumar(ws, d); }
   }
 
@@ -58,7 +58,7 @@ export class Mundo extends DurableObject {
   sacar(ws) {
     const d = this.gente.get(ws); this.ritmo.delete(ws); if (!d) return;
     this.gente.delete(ws); const g = this.grupos.get(d.g); g?.delete(ws); if (!g?.size) this.grupos.delete(d.g);
-    this.avisar(d.g, null, { t: 'sale', n: d.n });
+    this.avisar(d.g, null, { t: 'sale', n: d.n }); if (d.mira) this.contarOjos(d.g, d.mira);
   }
   mandar(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch {} }
   avisar(g, menos, o) { const m = JSON.stringify(o); for (const w of this.grupos.get(g) || []) if (w !== menos) this.mandar(w, m); }
@@ -82,6 +82,8 @@ export class Mundo extends DurableObject {
     else if (d && o.t === 'ranking') this.mandar(ws, this.ranking(d, o.mapa));
     else if (d && o.t === 'rival') this.rival(ws, d, o.mapa);
     else if (d && o.t === 'ver') this.ver(ws, o);
+    else if (d && o.t === 'miro') this.miro(ws, d, o.n);
+    else if (d && o.t === 'chat') this.chat(ws, d, o.x);
   }
   webSocketClose(ws, codigo) { this.sacar(ws); try { ws.close(codigo === 1005 || codigo === 1006 ? 1000 : codigo); } catch {} }
   webSocketError(ws) { this.sacar(ws); }
@@ -101,6 +103,7 @@ export class Mundo extends DurableObject {
     ws.serializeAttachment(d);
     this.avisar(d.g, ws, { t: 'entra', n: d.n, nombre, aspecto });
     this.mandar(ws, { t: 'sala', nombre, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
+    this.contarOjos(d.g, d.n);
     // Un cambio de nombre también se ve en la tabla de hoy
     const f = this.fechaVale(o.mapa) && this.tabla(o.mapa).find((x) => x.id === o.id);
     if (f && (f.nombre !== nombre || JSON.stringify(f.aspecto) !== JSON.stringify(aspecto))) { Object.assign(f, { nombre, aspecto }); this.sql.exec('UPDATE carreras SET nombre = ?, aspecto = ? WHERE fecha = ? AND id = ?', nombre, JSON.stringify(aspecto), o.mapa, o.id); }
@@ -109,6 +112,25 @@ export class Mundo extends DurableObject {
   mover(ws, d, o) {
     const vale = Array.isArray(o.q) && o.q.length <= 8 && o.q.every((q) => Array.isArray(q) && (q.length === 4 || q.length === 7) && q.every((v) => typeof v === 'number' && Math.abs(v) < 1e12));
     if (vale) this.avisar(d.g, ws, { t: 'm', n: d.n, e: o.e === 1 ? 1 : 0, q: o.q, a: Number.isInteger(o.a) && o.a > 0 && o.a < 10 ? o.a : undefined }); // a: animación
+  }
+
+  // A quién está mirando cada uno. El mirado recibe cuántos son, no quiénes
+  miro(ws, d, n) {
+    const antes = d.mira, hay = n !== d.n && [...this.grupos.get(d.g)].some((w) => this.gente.get(w).n === n); d.mira = hay ? n : 0; if (antes === d.mira) return;
+    ws.serializeAttachment(d); if (antes) this.contarOjos(d.g, antes); if (d.mira) this.contarOjos(d.g, d.mira);
+  }
+  contarOjos(g, n) {
+    let el = null, c = 0; for (const w of this.grupos.get(g) || []) { const x = this.gente.get(w); if (x.n === n) el = w; if (x.mira === n) c++; }
+    if (el) this.mandar(el, { t: 'ojos', c });
+  }
+
+  // Chat del grupo: se reenvía y no se guarda. Tres seguidos y después uno cada dos segundos, sin repetir
+  chat(ws, d, texto) {
+    const x = typeof texto === 'string' ? limpiarMensaje(texto) : ''; if (!x) return;
+    const a = Date.now(), c = this.charla.get(ws) || { f: 3, a: a, x: '', cuando: 0 }; c.f = Math.min(3, c.f + (a - c.a) / 2000); c.a = a; this.charla.set(ws, c);
+    if (c.f < 1 || c.x === x && a - c.cuando < 15e3) return this.mandar(ws, { t: 'freno' });
+    c.f--; c.x = x; c.cuando = a; const m = { t: 'chat', n: d.n, nombre: d.nombre, x };
+    this.avisar(d.g, ws, m); this.mandar(ws, { ...m, yo: 1 });
   }
 
   // ---------- Ranking ----------
