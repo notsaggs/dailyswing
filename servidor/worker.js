@@ -1,7 +1,7 @@
-// Parte en línea del juego, para Cloudflare Workers. Un solo objeto guarda el ranking del día y pasa
+// Parte en línea del juego, para Cloudflare Workers. Un solo objeto guarda los rankings y pasa
 // las posiciones entre los jugadores de cada grupo. Los archivos de juego/ se sirven aparte y sin pasar por acá.
 import { DurableObject } from 'cloudflare:workers';
-import { generar, esFecha, temaDe, numeroDia } from '../juego/src/mapa.js';
+import { generar, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe } from '../juego/src/mapa.js';
 import { TEMAS } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
 import { sanear } from '../juego/src/aspecto.js';
@@ -9,7 +9,6 @@ import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje } from '../jue
 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5;
 const ROL_AVISO = '1585405309655056464'; // rol "Daily map" del Discord: solo lo tiene quien pidió el aviso
-const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export default {
   async fetch(req, env) {
@@ -20,13 +19,14 @@ export default {
     if (env.PRUEBAS !== 'si') { let h; try { h = new URL(req.headers.get('Origin')).host; } catch {} if (h !== url.host) return new Response('Origen no permitido', { status: 403 }); }
     return env.MUNDO.get(env.MUNDO.idFromName('mundo')).fetch(req);
   },
-  // Mensaje diario en Discord. Sale a las 00:11 UTC: hasta las 00:10 todavía entran carreras de ayer
+  // Mensaje diario en Discord, uno solo con los cuatro mapas. Sale a las 00:11 UTC: hasta las 00:10 todavía entran carreras de ayer
   async scheduled(ev, env) {
     if (!env.DISCORD_WEBHOOK) return;
     const hoy = fechaDe(ev.scheduledTime), { top, total } = await env.MUNDO.get(env.MUNDO.idFromName('mundo')).podio(fechaDe(ev.scheduledTime - DIA));
-    const limpio = (n) => n.replace(/[\\*_~`|>#@[\]()]/g, '\\$&'), lista = top.map(([n, tics], i) => `${['🥇', '🥈', '🥉'][i]} ${limpio(n)}: ${(tics / 120).toFixed(2)} s`).join('\n');
+    const limpio = (n) => n.replace(/[\\*_~`|>#@[\]()]/g, '\\$&'), lista = top.map(([n, tics, h], i) => `${['🥇', '🥈', '🥉'][i]} ${limpio(n)}: ${h} ${h === 1 ? 'map' : 'maps'}, ${(tics / 120).toFixed(2)} s`).join('\n');
+    const mapas = clavesDe(hoy).map((k, i) => `${i + 1}. ${TEMAS[temaDe(k)].nombre.split('|')[0]}, <t:${comienza(k) / 1000}:t>`).join('\n'); // Discord muestra la hora de cada uno
     const r = await fetch(env.DISCORD_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: `<@&${ROL_AVISO}>`, allowed_mentions: { roles: [ROL_AVISO] }, embeds: [{
-      color: 0xffcb1f, title: `Day ${numeroDia(hoy)}: ${TEMAS[temaDe(hoy)].nombre.split('|')[0]}`, url: 'https://dailyswing.lol', description: "Today's map is live. Same race for everyone until 00:00 UTC.\n**[Play now](https://dailyswing.lol)**",
+      color: 0xffcb1f, title: `Day ${numeroDia(hoy)}: four new maps`, url: 'https://dailyswing.lol', description: `A new map opens every six hours, and all of them count until <t:${Date.parse(hoy) / 1000 + 86400}:t>.\n\n${mapas}\n\n**[Play now](https://dailyswing.lol)**`,
       fields: total ? [{ name: `Yesterday's podium (${total} ${total === 1 ? 'player' : 'players'})`, value: lista }] : [],
     }] }) });
     if (!r.ok) throw new Error('Discord respondió ' + r.status);
@@ -41,7 +41,7 @@ export class Mundo extends DurableObject {
       CREATE TABLE IF NOT EXISTS rastros (fecha TEXT, id TEXT, rastro TEXT, PRIMARY KEY (fecha, id)) WITHOUT ROWID;`);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // no despierta al objeto
     // Al despertar, los jugadores conectados se recuperan de lo guardado en cada conexión
-    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.mundos = new Map(); this.charla = new WeakMap();
+    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.dias = new Map(); this.mundos = new Map(); this.charla = new WeakMap();
     for (const ws of ctx.getWebSockets()) { const d = ws.deserializeAttachment(); if (d) this.sumar(ws, d); }
   }
 
@@ -104,9 +104,11 @@ export class Mundo extends DurableObject {
     this.avisar(d.g, ws, { t: 'entra', n: d.n, nombre, aspecto });
     this.mandar(ws, { t: 'sala', nombre, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
     this.contarOjos(d.g, d.n);
-    // Un cambio de nombre también se ve en la tabla de hoy
-    const f = this.fechaVale(o.mapa) && this.tabla(o.mapa).find((x) => x.id === o.id);
-    if (f && (f.nombre !== nombre || JSON.stringify(f.aspecto) !== JSON.stringify(aspecto))) { Object.assign(f, { nombre, aspecto }); this.sql.exec('UPDATE carreras SET nombre = ?, aspecto = ? WHERE fecha = ? AND id = ?', nombre, JSON.stringify(aspecto), o.mapa, o.id); }
+    // Un cambio de nombre también se ve en las tablas de ese día
+    if (this.mapaVale(o.mapa)) for (const k of clavesDe(partes(o.mapa).dia)) {
+      const f = this.tabla(k).find((x) => x.id === o.id);
+      if (f && (f.nombre !== nombre || JSON.stringify(f.aspecto) !== JSON.stringify(aspecto))) { Object.assign(f, { nombre, aspecto }); this.dias.clear(); this.sql.exec('UPDATE carreras SET nombre = ?, aspecto = ? WHERE fecha = ? AND id = ?', nombre, JSON.stringify(aspecto), k, o.id); }
+    }
   }
 
   mover(ws, d, o) {
@@ -134,49 +136,58 @@ export class Mundo extends DurableObject {
   }
 
   // ---------- Ranking ----------
-  // Se puede correr el mapa de hoy; el de ayer, unos minutos más para quien estaba terminando
-  fechaVale(f) { return esFecha(f) && (this.env.PRUEBAS === 'si' || f === fechaDe(Date.now()) || f === fechaDe(Date.now() - GRACIA)); }
+  // Suman los mapas de hoy que ya abrieron; los de ayer, unos minutos más para quien estaba terminando
+  mapaVale(k) { const p = partes(k), a = Date.now(); return !!p && (this.env.PRUEBAS === 'si' || comienza(k) <= a && (p.dia === fechaDe(a) || p.dia === fechaDe(a - GRACIA))); }
   tabla(f) {
     let t = this.tablas.get(f); if (t) return t;
     t = [...this.sql.exec('SELECT id, nombre, aspecto, tics, cuando FROM carreras WHERE fecha = ?', f)].map((x) => ({ ...x, aspecto: JSON.parse(x.aspecto) })).sort((a, b) => a.tics - b.tics || a.cuando - b.cuando);
-    if (this.tablas.size > 3) this.tablas.clear();
+    if (this.tablas.size > 11) this.tablas.clear();
     this.tablas.set(f, t); this.sql.exec('DELETE FROM rastros WHERE fecha < ?', fechaDe(Date.now() - 3 * DIA));
     return t;
   }
-  podio(f) { const t = this.tabla(f); return { top: t.slice(0, 3).map((x) => [x.nombre, x.tics]), total: t.length }; }
-  ranking(d, mapa) {
-    if (!this.fechaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.gente.size };
-    const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id);
-    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.gente.size };
+  // Global del día: primero quien completó más mapas y, si empatan, quien suma menos tiempo
+  global(dia) {
+    let t = this.dias.get(dia); if (t) return t; const quien = new Map();
+    for (const k of clavesDe(dia)) for (const x of this.tabla(k)) { const y = quien.get(x.id) || { id: x.id, tics: 0, hechos: 0, cuando: 0 }; y.nombre = x.nombre; y.tics += x.tics; y.hechos++; y.cuando = Math.max(y.cuando, x.cuando); quien.set(x.id, y); }
+    t = [...quien.values()].sort((a, b) => b.hechos - a.hechos || a.tics - b.tics || a.cuando - b.cuando);
+    if (this.dias.size > 3) this.dias.clear(); this.dias.set(dia, t); return t;
   }
-  // El fantasma a seguir es el mejor del día. Quien ya es el primero corre contra el bot
+  podio(dia) { const t = this.global(dia); return { top: t.slice(0, 3).map((x) => [x.nombre, x.tics, x.hechos]), total: t.length }; }
+  ranking(d, mapa) {
+    if (!this.mapaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.gente.size };
+    const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id), g = this.global(partes(mapa).dia), j = g.findIndex((x) => x.id === d.id);
+    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.gente.size,
+      dia: { top: g.slice(0, 10).map((x) => [x.nombre, x.tics, x.hechos]), puesto: j + 1, tics: g[j]?.tics, hechos: g[j]?.hechos, total: g.length } };
+  }
+  // El fantasma a seguir es el mejor de ese mapa. Quien ya es el primero corre contra el bot
   rival(ws, d, mapa) {
-    if (!this.fechaVale(mapa)) return;
+    if (!this.mapaVale(mapa)) return;
     const p = this.tabla(mapa)[0], r = p?.id === d.id ? null : p;
     const f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', mapa, r.id)][0];
     this.mandar(ws, f ? { t: 'rival', mapa, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'rival', mapa });
   }
   // Repetición de uno de los diez primeros, para mirarla
   ver(ws, o) {
-    if (!this.fechaVale(o.mapa) || !Number.isInteger(o.puesto) || o.puesto < 1 || o.puesto > 10) return;
+    if (!this.mapaVale(o.mapa) || !Number.isInteger(o.puesto) || o.puesto < 1 || o.puesto > 10) return;
     const r = this.tabla(o.mapa)[o.puesto - 1], f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', o.mapa, r.id)][0];
     this.mandar(ws, f ? { t: 'ver', puesto: o.puesto, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'ver', puesto: o.puesto });
   }
   carrera(ws, d, o) {
-    const mapa = o.mapa, no = (motivo) => this.mandar(ws, { t: 'rechazo', motivo });
-    if (!this.fechaVale(mapa)) return no('fecha');
+    const mapa = o.mapa, no = (motivo) => this.mandar(ws, { t: 'rechazo', motivo, mapa });
+    if (!this.mapaVale(mapa)) return no('fecha');
     if (typeof o.datos !== 'string') return no('datos');
-    let mundo = this.mundos.get(mapa); if (!mundo) { this.mundos.clear(); this.mundos.set(mapa, mundo = generar(mapa + '/0')); }
+    let mundo = this.mundos.get(mapa); if (!mundo) { if (this.mundos.size >= 4) this.mundos.clear(); this.mundos.set(mapa, mundo = generar(mapa + '/0')); }
     const c = repetir(mundo, o.datos); if (!c) return no('datos');
     const t = this.tabla(mapa), viejo = t.findIndex((x) => x.id === d.id), mejora = viejo < 0 || c.tics < t[viejo].tics;
     if (mejora) {
       const cuando = Date.now(), fila = { id: d.id, nombre: d.nombre, aspecto: d.aspecto, tics: c.tics, cuando };
       if (viejo >= 0) t.splice(viejo, 1);
-      const i = t.findIndex((x) => x.tics > c.tics); t.splice(i < 0 ? t.length : i, 0, fila);
+      const i = t.findIndex((x) => x.tics > c.tics); t.splice(i < 0 ? t.length : i, 0, fila); this.dias.clear();
       this.sql.exec('INSERT OR REPLACE INTO carreras VALUES (?, ?, ?, ?, ?, ?)', mapa, d.id, d.nombre, JSON.stringify(d.aspecto), c.tics, cuando);
       this.sql.exec('INSERT OR REPLACE INTO rastros VALUES (?, ?, ?)', mapa, d.id, JSON.stringify(c.rastro));
     }
-    this.mandar(ws, { t: 'puesto', mapa, tics: c.tics, puesto: t.findIndex((x) => x.id === d.id) + 1, total: t.length, mejora });
+    const g = this.global(partes(mapa).dia), j = g.findIndex((x) => x.id === d.id);
+    this.mandar(ws, { t: 'puesto', mapa, tics: c.tics, puesto: t.findIndex((x) => x.id === d.id) + 1, total: t.length, mejora, dia: { puesto: j + 1, total: g.length, hechos: g[j].hechos } });
     this.avisar(d.g, ws, { t: 'llego', nombre: d.nombre, tics: c.tics });
   }
 }

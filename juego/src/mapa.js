@@ -1,12 +1,22 @@
-// El mapa sale de la fecha (UTC): misma fecha, mismo mapa para todos.
+// El mapa sale de la fecha (UTC): misma fecha, mismo mapa para todos. Hay cuatro por día, uno cada seis horas.
+// El primero se llama como la fecha ("2026-12-23") y los otros llevan su número ("2026-12-23-2").
 import { DT, P, crearEstado, paso, tiempo } from './sim.js';
 import { sin, cos, atan2, hypot } from './mate.js';
 import { TEMAS, NOMBRES } from './temas.js';
 
-const PRIMER_DIA = Date.UTC(2026, 11, 23);
+const PRIMER_DIA = Date.UTC(2026, 11, 23), SAL = 's193'; // SAL: elegida para que el primer día siga empezando en el cañón
 
-export const fechaHoy = () => new Date().toISOString().slice(0, 10);
-export const numeroDia = (f) => Math.round((Date.parse(f + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
+export const MAPAS = 4, TURNO = 864e5 / MAPAS;
+export const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10), fechaHoy = () => fechaDe(Date.now());
+export const claveDe = (dia, n) => (n > 1 ? `${dia}-${n}` : dia), clavesDe = (dia) => Array.from({ length: MAPAS }, (_, i) => claveDe(dia, i + 1));
+export const claveEn = (ms) => claveDe(fechaDe(ms), Math.floor(ms % 864e5 / TURNO) + 1), claveActual = () => claveEn(Date.now());
+// Día y número de un mapa diario, o null si la clave es de un mapa al azar
+export function partes(clave) {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:-([2-4]))?$/.exec(clave), t = m && Date.parse(m[1] + 'T00:00:00Z');
+  return m && !isNaN(t) && fechaDe(t) === m[1] ? { dia: m[1], n: Number(m[2] || 1) } : null;
+}
+export const comienza = (clave) => { const p = partes(clave); return Date.parse(p.dia + 'T00:00:00Z') + (p.n - 1) * TURNO; };
+export const numeroDia = (f) => Math.round((Date.parse(f.slice(0, 10) + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
 
 export function azar(texto) {
   let h = 2166136261;
@@ -53,20 +63,23 @@ function trazar(r, T) {
   return pts;
 }
 
-// Una fecha usa todas las temáticas cada cinco días, en distinto orden. Una clave como "noche-ab12" fija la suya.
-export const esFecha = (c) => /^\d{4}-\d{2}-\d{2}$/.test(c) && !isNaN(Date.parse(c + 'T00:00:00Z'));
+// Los mapas diarios pasan por todas las temáticas antes de repetir, en distinto orden, y nunca hay dos
+// iguales entre cuatro seguidos. Una clave como "noche-ab12" fija la suya.
+const rondas = [];
+function ronda(k) {
+  for (let i = rondas.length; i <= k; i++) {
+    const r = azar('ronda' + SAL + i), l = [...NOMBRES], fin = rondas[i - 1]?.slice(1 - MAPAS) || [];
+    for (let j = l.length - 1; j > 0; j--) { const h = Math.floor(r() * (j + 1)); [l[j], l[h]] = [l[h], l[j]]; }
+    const primeros = l.filter((n) => !fin.includes(n)).slice(0, MAPAS - 1);
+    rondas.push([...primeros, ...l.filter((n) => !primeros.includes(n))]);
+  }
+  return rondas[k];
+}
 export function temaDe(clave) {
-  const pre = clave.split('-')[0];
+  const pre = clave.split('-')[0], p = partes(clave), g = p && (numeroDia(p.dia) - 1) * MAPAS + p.n - 1;
   if (TEMAS[pre]) return pre;
-  if (!esFecha(clave)) return NOMBRES[Math.floor(azar(clave + 'tema')() * NOMBRES.length)];
-  const n = numeroDia(clave) - 1, N = NOMBRES.length, ronda = (k) => {
-    const r = azar('ronda' + k), l = [...NOMBRES];
-    for (let i = N - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
-    return l;
-  };
-  const k = Math.floor(n / N), l = ronda(k);
-  if (l[0] === ronda(k - 1)[N - 1]) [l[0], l[1]] = [l[1], l[0]]; // nunca dos días seguidos iguales
-  return l[((n % N) + N) % N];
+  if (!p || g < 0 || g > 1e5) return NOMBRES[Math.floor(azar(clave + 'tema')() * NOMBRES.length)];
+  return ronda(Math.floor(g / NOMBRES.length))[g % NOMBRES.length];
 }
 
 export function generar(semilla) {
@@ -196,7 +209,7 @@ export function correrBot(mundo, ancho = 3) {
 export const foto = (e) => [e.x, e.y, e.z, e.gancho ? [e.gancho.x, e.gancho.y, e.gancho.z] : 0]
   .map((v) => Array.isArray(v) ? v.map((n) => +n.toFixed(1)) : +(+v).toFixed(2));
 
-// clave: una fecha o cualquier texto
+// clave: la de un mapa diario o cualquier texto
 export function mapaDelDia(clave) {
   for (let i = 0; i < 60; i++) {
     const mundo = generar(`${clave}/${i}`);

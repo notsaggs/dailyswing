@@ -1,6 +1,6 @@
 # Dailyswing
 
-A daily grappling-hook race that runs in the browser. Everyone gets the same map, and it changes every day at 00:00 UTC.
+A daily grappling-hook race that runs in the browser. Everyone gets the same maps: four a day, one every six hours.
 
 **[Play at dailyswing.lol](https://dailyswing.lol)** or [join the Discord](https://discord.gg/9QepnaBfKx).
 
@@ -13,10 +13,10 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 ## Features
 
 - **Swing for speed.** A well-timed release gains more than holding forward or spamming the dash.
-- **A new map every day.** Five themes: floating town, snow village, red canyon, night city and jungle ruins.
+- **Four new maps every day.** They open at 00:00, 06:00, 12:00 and 18:00 UTC, and you can play the earlier ones until the day ends. Nine themes: floating town, snowy village, red canyon, neon city, jungle ruins, white islands, autumn temples, lava peaks and candy land.
 - **Live races.** See other players run the same map, or open a private room with friends. Chat with them and mute anyone; messages are not stored.
-- **Daily leaderboard.** The server replays the inputs of every race before accepting its time.
-- **Spectate.** Watch whoever is racing now, or the replays of today's top ten. An eye shows how many people are watching you.
+- **Two leaderboards.** One per map and one for the whole day: most maps finished first, then the lowest total time. The server replays the inputs of every race before accepting its time.
+- **Spectate.** Watch whoever is racing now, or the replays of the map's top ten. An eye shows how many people are watching you.
 - **Your own character.** Face, hair, outfit and extras.
 - English and Spanish, desktop and mobile.
 
@@ -43,7 +43,7 @@ npm install
 npm start
 ```
 
-Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio`, `nieve`, `desierto`, `noche`, `selva`).
+Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio`, `nieve`, `desierto`, `noche`, `selva`, `islas`, `otono`, `volcan`, `dulce`).
 
 `npm test` checks the math, the mouse filter and that upcoming maps can be finished.
 

@@ -1,14 +1,14 @@
 # Dailyswing
 
-Carrera diaria con gancho. El mapa sale de la fecha (UTC), así que todos juegan el mismo.
+Carreras diarias con gancho. Los mapas salen de la fecha (UTC), así que todos juegan los mismos: cuatro por día, uno cada seis horas. El primero se llama como la fecha y los otros llevan su número (`2026-12-26-3`).
 
 ## Jugar en tu computadora
 `node servidor.mjs` y abrir http://localhost:5180
 Para jugar desde otro equipo de la misma red: `node servidor.mjs --red` y abrir la dirección que muestra.
 En la pausa, «Show FPS» muestra el rendimiento.
-Para probar otro día: http://localhost:5180/?dia=2026-12-26
+Para probar otro día: http://localhost:5180/?dia=2026-12-26 (o `?dia=2026-12-26-3` para su tercer mapa)
 
-Con `?mapa=noche-abc` se abre un mapa al azar (temáticas: barrio, nieve, desierto, noche, selva).
+Con `?mapa=noche-abc` se abre un mapa al azar (temáticas: barrio, nieve, desierto, noche, selva, islas, otono, volcan, dulce).
 La primera vez hace falta `npm install`: trae el simulador de Cloudflare que usa la parte en línea.
 
 ## Publicar
@@ -35,6 +35,6 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
 - `pruebas/mapas.mjs`: comprueba que los mapas se puedan terminar. `node pruebas/mapas.mjs 60 0` revisa 60 días desde el primero.
 - `pruebas/piloto.mjs`: mide cuatro estilos de juego. El técnico tiene que ganar; el recto y el spam, perder.
 
-Cambiar `sim.js`, `mapa.js` o `temas.js` cambia los mapas: publícalo todo junto y cerca del cambio de día (00:00 UTC), porque las carreras ya guardadas dejan de coincidir. El servidor usa siempre el primer intento de cada fecha, así que `pruebas/mapas.mjs` tiene que mostrar 0 mapas descartados.
+Cambiar `sim.js`, `mapa.js` o `temas.js` cambia los mapas: publícalo todo junto, porque las carreras ya guardadas de ese día dejan de coincidir. `pruebas/mapas.mjs` avisa si cambia la temática del primer mapa. El servidor usa siempre el primer intento de cada fecha, y `pruebas/mapas.mjs` falla si alguno lo descarta.
 
 Three.js (MIT) y las fuentes Chango y Sofia Sans (OFL) incluyen su licencia en su carpeta.

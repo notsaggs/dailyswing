@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Dailyswing: a new race every day</title>
-<meta name="description" content="Swing on a grappling hook through floating worlds. A new map every day, the same one for everyone.">
+<meta name="description" content="Swing on a grappling hook through floating worlds. Four new maps every day, the same ones for everyone.">
 <meta property="og:url" content="https://dailyswing.lol/">
 <meta property="og:image" content="https://dailyswing.lol/vista.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:title" content="Dailyswing: a new race every day">
-<meta property="og:description" content="Swing on a grappling hook through floating worlds. A new map every day, the same one for everyone.">
+<meta property="og:description" content="Swing on a grappling hook through floating worlds. Four new maps every day, the same ones for everyone.">
 <script>if (location.hostname === 'www.dailyswing.lol' || location.href.startsWith('http://dailyswing.lol')) location.replace('https://dailyswing.lol' + location.pathname + location.search);</script>
 <link rel="icon" href="icono.svg" type="image/svg+xml">
 <link rel="preload" href="fuentes/chango.woff2" as="font" type="font/woff2" crossorigin>
@@ -50,18 +50,19 @@
 
 <main id="menu">
   <h1>Dailyswing</h1>
-  <p class="placa"><b id="numero">1</b><span id="fecha"></span></p>
-  <p class="bajada" id="hoy"><span data-es="Hoy toca ">Today: </span><span class="tema"></span><span data-es=". Crúzalo colgándote de los globos: el mapa es el mismo para todos y cambia en ">. Swing from balloon to balloon to the finish. Everyone gets the same map, and it changes in </span><span id="falta"></span>.</p>
+  <div id="cartel"><p class="placa"><b id="numero"></b><span id="fecha"></span></p><div id="turnos" role="group" aria-label="Today's maps" data-es-label="Mapas de hoy"></div></div>
+  <p class="bajada" id="hoy"><span data-es="Mapa ">Map </span><span class="num-mapa"></span>: <span class="tema"></span><span data-es=". Crúzalo colgándote de los globos. Los mapas son los mismos para todos">. Swing from balloon to balloon to the finish. Everyone gets the same maps</span><span id="falta"></span>.</p>
   <p class="bajada" id="suelto" hidden><span data-es="Estás practicando en ">Practice map: </span><span class="tema"></span><span data-es=". Crúzalo colgándote de los globos, sin ranking.">. Swing from balloon to balloon. No leaderboard here.</span></p>
   <p class="teclas"><b>W</b> <span data-es="avanzar">move</span><b data-es="Clic">Click</b> <span data-es="colgarte">swing</span><b data-es="Espacio">Space</b> <span data-es="salto doble">double jump</span><b>Shift</b> dash</p>
   <label id="fila-nombre"><span data-es="Tu nombre">Your name</span> <input id="nombre" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><p id="mal-nombre" role="alert"></p>
   <div class="fila"><button id="jugar" class="boton" data-es="Jugar">Play</button><button id="ir-vestuario" class="boton segundo" data-es="Vestuario">Locker</button><button id="ir-mirar" class="boton segundo" data-es="Mirar">Watch</button></div>
   <p id="marca"></p>
-  <p class="enlaces"><button id="invitar" class="enlace">Invite friends</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver al mapa de hoy">Back to today's map</button></p>
+  <p class="enlaces"><button id="invitar" class="enlace">Invite friends</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver a los mapas de hoy">Back to today's maps</button></p>
 </main>
 
 <aside id="ranking" aria-label="Leaderboard" data-es-label="Ranking">
   <h2 data-es="Ranking de hoy">Today's best</h2>
+  <div id="tablas" role="group" aria-label="Leaderboard" data-es-label="Ranking"><button id="tabla-mapa"></button><button id="tabla-dia" data-es="Global">Overall</button></div>
   <ol id="puestos"></ol>
   <p id="sin-puestos"></p>
   <p id="conectados"></p>
@@ -111,9 +112,10 @@
   <p id="tiempo-final"></p>
   <p id="cuadros"></p>
   <p id="puesto" role="status"></p>
+  <p id="puesto-dia"></p>
   <p id="detalle"></p>
   <button id="otra" class="boton" data-es="Correr otra vez">Race again</button>
-  <p class="enlaces"><button id="copiar" class="enlace">Copy result</button><button id="ir-gesto" class="enlace" data-es="Animaciones">Emotes</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
+  <p class="enlaces"><button id="otro-turno" class="enlace" hidden></button><button id="copiar" class="enlace">Copy result</button><button id="ir-gesto" class="enlace" data-es="Animaciones">Emotes</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
 </section>
 
 <div id="arriba"><a href="https://ko-fi.com/notsag" target="_blank" rel="noopener" data-es="Apoyar">Support</a><a href="https://discord.gg/9QepnaBfKx" target="_blank" rel="noopener">Discord</a><a href="https://github.com/notsaggs" target="_blank" rel="noopener">GitHub</a><button id="idioma"></button><button id="ver-chat"></button><button id="sonido" aria-pressed="true">Sound: on</button></div>

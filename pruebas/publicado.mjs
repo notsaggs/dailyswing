@@ -2,10 +2,10 @@
 // así el servidor las repite enteras y al final las rechaza.
 // Uso: node pruebas/publicado.mjs https://direccion-del-juego
 import assert from 'node:assert/strict';
-import { mapaDelDia } from '../juego/src/mapa.js';
+import { mapaDelDia, claveActual } from '../juego/src/mapa.js';
 import { crearEstado, paso } from '../juego/src/sim.js';
 import { crearGrabadora, repetir, fino } from '../juego/src/repeticion.js';
-const base = process.argv[2].replace(/\/$/, ''), url = base.replace('http', 'ws') + '/api/vivo', mapa = new Date().toISOString().slice(0, 10), mundo = mapaDelDia(mapa);
+const base = process.argv[2].replace(/\/$/, ''), url = base.replace('http', 'ws') + '/api/vivo', mapa = claveActual(), mundo = mapaDelDia(mapa);
 const e = crearEstado(mundo), g = crearGrabadora(), en = { yaw: 0, pitch: 0.06, adelante: 1, lado: 0, gancho: false, salto: false, dash: false, volver: false }; let y = 0;
 while (!e.termino && e.tick < 120 * 200) {
   const a = mundo.aros[e.aro], d = Math.atan2(-(a.x - e.x), -(a.z - e.z)) - y; y += Math.max(-0.03, Math.min(0.03, Math.atan2(Math.sin(d), Math.cos(d)))); en.yaw = fino(y);

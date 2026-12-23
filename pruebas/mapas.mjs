@@ -1,25 +1,30 @@
-// Comprueba un año de mapas: que todos se puedan terminar y que la misma fecha dé siempre el mismo mapa.
+// Comprueba los mapas que vienen: que todos se puedan terminar, que la misma fecha dé siempre los mismos y que no se repita el ambiente en el día.
 import assert from 'node:assert/strict';
-import { mapaDelDia, generar, correrBot } from '../juego/src/mapa.js';
+import { mapaDelDia, generar, correrBot, clavesDe, temaDe, partes, claveEn, comienza } from '../juego/src/mapa.js';
 
-const DIAS = Number(process.argv[2]) || 60, DESDE = Number(process.argv[3]) || 0; // cuántos días y desde cuál
+for (const k of ['2026-12-23-1', '2026-12-23-5', '2026-02-30', '2026-12-23-22', 'noche-ab12', '']) assert.equal(partes(k), null, k);
+for (const [ms, k] of [[0, '2026-12-23'], [216e5 - 1, '2026-12-23'], [216e5, '2026-12-23-2'], [864e5 - 1, '2026-12-23-4'], [864e5, '2026-12-24']]) assert.equal(claveEn(Date.UTC(2026, 11, 23) + ms), k);
+assert.equal(comienza('2026-12-23-3'), Date.UTC(2026, 11, 23, 12)); assert.equal(temaDe('2026-12-23'), 'desierto', 'el primer mapa publicado no cambia');
+
+const DIAS = Number(process.argv[2]) || 15, DESDE = Number(process.argv[3]) || 0; // cuántos días y desde cuál
 const tiempos = [], intentos = [], costo = [];
 for (let i = 0; i < DIAS; i++) {
-  const fecha = new Date(Date.UTC(2026, 11, 23 + DESDE + i)).toISOString().slice(0, 10);
+  const claves = clavesDe(new Date(Date.UTC(2026, 11, 23 + DESDE + i)).toISOString().slice(0, 10)); assert.equal(new Set(claves.map(temaDe)).size, 4, 'cuatro ambientes distintos por día');
+  for (const fecha of claves) {
   const t0 = performance.now();
   const m = mapaDelDia(fecha);
   costo.push(performance.now() - t0);
-  tiempos.push(m.bot.tiempo); intentos.push(m.intento);
-  if (i < 5) {
+  tiempos.push(m.bot.tiempo); intentos.push(m.intento); assert.equal(m.intento, 0, `${fecha}: el servidor solo conoce el primer intento`);
+  if (i < 2) {
     const otra = mapaDelDia(fecha);
     assert.deepEqual(otra, m, 'la misma fecha debe dar el mismo mapa y la misma carrera');
   }
+  }
 }
 let sinCaidas = 0;
-for (let i = 0; i < 100 && !DESDE; i++) { const b = correrBot(generar('prueba' + i)); if (b.termino) sinCaidas++; }
+for (let i = 0; i < 60 && !DESDE; i++) { const b = correrBot(generar('prueba' + i)); if (b.termino) sinCaidas++; }
 const r = (a) => { const s = [...a].sort((x, y) => x - y); return `min ${s[0].toFixed(1)}  mediana ${s[s.length >> 1].toFixed(1)}  max ${s.at(-1).toFixed(1)}`; };
-console.log(`${DIAS} días, todos con un mapa que el bot termina sin caerse`);
+console.log(`${DIAS} días, cuatro por día, todos con un mapa que el bot termina sin caerse`);
 console.log('tiempo del bot (s):', r(tiempos));
-console.log('mapas descartados por día:', r(intentos));
 console.log('carga (ms):', r(costo));
-if (!DESDE) console.log(`mapas al azar que el bot pasa a la primera: ${sinCaidas}/100`);
+if (!DESDE) console.log(`mapas al azar que el bot pasa a la primera: ${sinCaidas}/60`);

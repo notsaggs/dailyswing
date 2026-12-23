@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
-import { mapaDelDia, fechaHoy, numeroDia, foto, esFecha, temaDe } from './mapa.js';
+import { mapaDelDia, fechaHoy, numeroDia, foto, partes, comienza, claveActual, clavesDe, TURNO, MAPAS, temaDe } from './mapa.js';
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
 import { crearPersonaje } from './personaje.js';
@@ -23,9 +23,9 @@ const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let conEfectos = !quieto;
 try { const g = localStorage.getItem('colgado:efectos'); if (g) conEfectos = g === 'si'; } catch {}
 if (/[?&]fps\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('fps'); history.replaceState(null, '', u); } // enlaces viejos
-const consulta = new URLSearchParams(location.search), pedido = consulta.get('mapa') || consulta.get('dia');
-const fecha = /^[\w-]{1,40}$/.test(pedido || '') ? pedido : fechaHoy();
-const CLAVE = 'colgado:v6:' + fecha, diario = esFecha(fecha), clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
+const consulta = new URLSearchParams(location.search), pedido = (consulta.get('mapa') || consulta.get('dia') || '').replace(/^(\d{4}-\d\d-\d\d)-1$/, '$1');
+const fecha = /^[\w-]{1,40}$/.test(pedido) ? pedido : claveActual();
+const PREFIJO = 'colgado:v6:', CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
 
 // Pantalla de carga: cada paso espera a que se dibuje, porque el cálculo que sigue ocupa todo el navegador
 const respiro = () => new Promise((ok) => { setTimeout(ok, 90); requestAnimationFrame(() => requestAnimationFrame(ok)); });
@@ -43,10 +43,10 @@ const yo = crearPersonaje(esc);
 const fBot = crearPersonaje(esc, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(esc, { fantasma: '#ffffff' });
 const vestir = (a) => { yo.vestir(a); fMio.vestir(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
-const rivales = crearRivales(esc, cam, $('nombres')); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del día, o el bot
+const rivales = crearRivales(esc, cam, $('nombres')); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
 
-let marca = null;
-try { marca = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
+const marcaDe = (k) => { try { return JSON.parse(localStorage.getItem(PREFIJO + k)); } catch { return null; } };
+let marca = marcaDe(fecha);
 
 let grabadora, estado = 'cargando', e = crearEstado(mundo), yaw = 0, pitch = 0.1, acum = 0, rastro = [], caidasPorTramo = [], tDemo = 0, tFin = 0, ultimo = 0, reloj = 0;
 const previo = new THREE.Vector3(), pos = new THREE.Vector3(), vel = new THREE.Vector3(), objetivo = new THREE.Vector3(), aux = new THREE.Vector3();
@@ -57,22 +57,40 @@ document.body.classList.toggle('tactil', tactil);
 function cambiar(s) { estado = s; document.body.dataset.estado = s; }
 
 // Interfaz
-$('numero').textContent = diario ? numeroDia(fecha) : T('Random|Al azar');
-$('fecha').textContent = diario ? new Date(fecha + 'T00:00:00Z').toLocaleDateString(idioma, { day: 'numeric', month: 'long', timeZone: 'UTC' }) : tema;
+$('numero').textContent = diario ? `${T('Day|Día')} ${numeroDia(fecha)}` : T('Random|Al azar');
+$('fecha').textContent = diario ? new Date(del.dia + 'T00:00:00Z').toLocaleDateString(idioma, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : tema;
+for (const x of document.querySelectorAll('.num-mapa')) x.textContent = del?.n; $('tabla-mapa').textContent = `${T('Map|Mapa')} ${del?.n}`; $('tablas').hidden = !diario;
 $('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document.querySelectorAll('.tema')) x.textContent = tema;
-$('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); $('volver-hoy').hidden = fecha === fechaHoy();
+$('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); 
 $('aros').innerHTML = mundo.aros.map(() => '<i></i>').join('');
 function pintarMenu() {
-  if (!pedido && estado === 'menu' && fechaHoy() !== fecha) return location.reload(); // empezó otro día
-  const m = Math.ceil((864e5 - Date.now() % 864e5) / 6e4);
-  $('falta').textContent = `${Math.floor(m / 60)} h ${m % 60} min`;
-  $('marca').textContent = marca ? `${T('Your best today|Tu mejor tiempo hoy')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
+  if (!pedido && estado === 'menu' && claveActual() !== fecha && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // abrió otro mapa
+  const m = Math.ceil((TURNO - Date.now() % TURNO) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
+  $('falta').textContent = !hoy ? '' : T(`. Next map in ${falta}|. Próximo mapa en ${falta}`);
+  pintarTurnos(hoy);
+  $('marca').textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
 }
-pintarMenu(); setInterval(pintarMenu, 2e4);
+// Los cuatro mapas de hoy: tu tiempo en los que hiciste, y la hora local en la que abre cada uno de los que faltan
+function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === claveActual()) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', k); location.href = u; }
+let turnosAntes = '';
+function pintarTurnos(hoy) {
+  $('turnos').hidden = !hoy; if (!hoy) return;
+  const l = clavesDe(del.dia).map((k, i) => {
+    const abre = comienza(k), cerrado = Date.now() < abre, m = k === fecha ? marca : marcaDe(k), hora = new Date(abre).toLocaleTimeString(idioma, { hour: 'numeric', minute: '2-digit' });
+    return { k, n: i + 1, cerrado, aqui: k === fecha, hecho: !!m && !cerrado, dato: cerrado ? hora : m ? seg(m.tiempo) : k === claveActual() ? T('New|Nuevo') : T('Open|Abierto'), nombre: `${T('Map|Mapa')} ${i + 1}: ${cerrado ? `${T('opens at|abre a las')} ${hora}` : T(TEMAS[temaDe(k)].nombre) + (m ? `, ${seg(m.tiempo)} s` : '')}` };
+  });
+  const ya = JSON.stringify(l); if (ya === turnosAntes) return; turnosAntes = ya; $('turnos').textContent = '';
+  for (const o of l) {
+    const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('span'); n.textContent = o.n; d.textContent = o.dato; b.append(n, d);
+    b.title = o.nombre; b.setAttribute('aria-label', o.nombre); b.disabled = o.cerrado; b.classList.toggle('hecho', o.hecho); if (o.aqui) b.setAttribute('aria-current', 'true'); else b.onclick = () => irAMapa(o.k); $('turnos').append(b);
+  }
+  const falta = l.filter((o) => !o.cerrado && !o.hecho && !o.aqui).at(-1); $('otro-turno').hidden = !falta; // en la llegada, el siguiente que te falta
+  if (falta) { $('otro-turno').textContent = T(`Go to map ${falta.n}|Ir al mapa ${falta.n}`); $('otro-turno').onclick = () => irAMapa(falta.k); }
+}
 let tAviso;
 
 // ---------- En línea ----------
-let tabla = null, enviando = false;
+let tabla = null, enviando = false, verDia = false;
 const chat = crearChat($('chat'), { enviar: (x) => { if (red.lista()) red.pedir('chat', { x }); return red.lista(); }, solo: () => !rivales.cuantos(), enCarrera: () => estado === 'jugando' });
 // Al escribir se sueltan los controles, pero la carrera sigue
 const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (const k in tecla) tecla[k] = false; chat.abrir(); };
@@ -86,8 +104,9 @@ const red = crearRed(fecha, (o) => {
   else if (o.t === 'ranking') tabla = o;
   else if (o.t === 'ver') llegoRepeticion(o);
   else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival && estado !== 'mirar') fBot.vestir(o.aspecto); }
-  else if (o.t === 'puesto') { enviando = false; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; $('copiar').dataset.texto = $('copiar').dataset.base + `\n${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n${location.origin}`; red.pedir('ranking'); red.pedir('rival'); }
-  else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s map counts for the leaderboard|Solo el mapa de hoy suma al ranking') : T('This race could not be verified|No se pudo validar esta carrera'); }
+  else if ((o.t === 'puesto' || o.t === 'rechazo') && o.mapa !== fecha) red.pedir('ranking'); // una carrera de otro mapa que había quedado sin enviar
+  else if (o.t === 'puesto') { enviando = false; $('puesto-dia').textContent = `${T('Overall today|Global de hoy')}: ${T('rank|puesto')} ${o.dia.puesto} ${T('of|de')} ${o.dia.total}, ${o.dia.hechos} ${T('of|de')} ${MAPAS} ${T('maps|mapas')}`; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; $('copiar').dataset.texto = $('copiar').dataset.base + `\n${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n${location.origin}`; red.pedir('ranking'); red.pedir('rival'); }
+  else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s maps count for the leaderboard|Solo los mapas de hoy suman al ranking') : T('This race could not be verified|No se pudo validar esta carrera'); }
   else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') { red.pedir('ranking'); if (diario) red.pedir('rival'); } else rivalViejo = diario; }
   if (['sala', 'entra', 'sale', 'corte', 'ranking'].includes(o.t)) pintarRanking();
 });
@@ -95,9 +114,10 @@ const ponerOjos = (c) => { $('ojos').hidden = !c; $('ojos').lastElementChild.tex
 let tNoticia; const noticia = (t) => { clearTimeout(tNoticia); $('noticia').textContent = t; tNoticia = setTimeout(() => ($('noticia').textContent = ''), 4000); };
 function pintarRanking() {
   const lista = $('puestos'), hay = red.lista() && diario && tabla?.mapa === fecha; lista.textContent = '';
-  const fila = (n, nombre, tics, yo) => { const li = document.createElement('li'); if (yo) li.className = 'yo'; for (const t of [n, nombre, seg(tics / 120)]) li.appendChild(document.createElement('span')).textContent = t; lista.append(li); };
-  if (hay) { tabla.top.forEach(([n, t], i) => fila(i + 1, n, t, i + 1 === tabla.puesto)); if (tabla.puesto > 10) fila(tabla.puesto, red.nombre(), tabla.tics, true); }
-  $('sin-puestos').textContent = !red.lista() ? T('Offline. You can still play: your time will be sent when you reconnect.|Sin conexión. Puedes jugar igual: tu tiempo se envía cuando vuelva.') : !diario ? T('Random maps are for practice and have no leaderboard.|Los mapas al azar son para practicar y no tienen ranking.') : hay && !tabla.top.length ? T('Nobody has finished yet. The first time could be yours.|Todavía no llegó nadie. La primera marca puede ser tuya.') : '';
+  const fila = (n, nombre, tics, yo, hechos) => { const li = document.createElement('li'); if (yo) li.className = 'yo'; for (const t of [n, nombre, ...(hechos ? [`${hechos}/${MAPAS}`] : []), seg(tics / 120)]) li.appendChild(document.createElement('span')).textContent = t; lista.append(li); };
+  const t = verDia ? tabla?.dia : tabla; lista.classList.toggle('dia', verDia); $('tabla-mapa').setAttribute('aria-pressed', !verDia); $('tabla-dia').setAttribute('aria-pressed', verDia);
+  if (hay && t) { t.top.forEach(([n, s, h], i) => fila(i + 1, n, s, i + 1 === t.puesto, h)); if (t.puesto > 10) fila(t.puesto, red.nombre(), t.tics, true, t.hechos); }
+  $('sin-puestos').textContent = !red.lista() ? T('Offline. You can still play: your time will be sent when you reconnect.|Sin conexión. Puedes jugar igual: tu tiempo se envía cuando vuelva.') : !diario ? T('Random maps are for practice and have no leaderboard.|Los mapas al azar son para practicar y no tienen ranking.') : hay && verDia && t?.top.length ? T('Most maps finished first, then lowest total time.|Primero quien completó más mapas; después, el menor tiempo total.') : hay && !t?.top.length ? T('Nobody has finished yet. The first time could be yours.|Todavía no llegó nadie. La primera marca puede ser tuya.') : '';
   const aqui = rivales.cuantos() + 1; $('conectados').textContent = !red.lista() ? '' : red.sala() ? `${T('Friends room|Sala de amigos')}: ${aqui} ${aqui === 1 ? T('player|jugador') : T('players|jugadores')}` : tabla ? `${tabla.conectados} ${T('online|en línea')}` : '';
   $('invitar').textContent = red.sala() ? T('Copy room link|Copiar enlace de la sala') : T('Invite friends|Invitar amigos');
 }
@@ -109,6 +129,7 @@ $('invitar').onclick = async () => {
   const u = new URL(location.href); u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', u);
   const ok = await copiar(u.href); $('invitar').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address from your browser|Copia la dirección del navegador'); setTimeout(pintarRanking, 2200);
 };
+for (const [id, d] of [['tabla-mapa', false], ['tabla-dia', true]]) $(id).onclick = () => { verDia = d; pintarRanking(); };
 $('nombre').value = red.nombre();
 function guardarNombre() { const bien = red.llamarse($('nombre').value); $('mal-nombre').textContent = bien || !limpiarNombre($('nombre').value) ? '' : T('That name is not allowed|Ese nombre no se puede usar'); $('nombre').value = red.nombre(); }
 $('nombre').onchange = guardarNombre; $('nombre').onkeydown = (ev) => { if (ev.key === 'Enter') { guardarNombre(); $('nombre').blur(); $('jugar').focus(); } };
@@ -117,6 +138,7 @@ $('volver-hoy').onclick = () => { const u = new URL(location.href); u.searchPara
 const verTabla = (s) => { document.body.classList.toggle('con-tabla', s); (s ? $('cerrar-tabla') : $('ver-tabla')).focus(); };
 $('ver-tabla').onclick = () => verTabla(true); $('cerrar-tabla').onclick = () => verTabla(false);
 setInterval(() => { if (estado === 'menu' || estado === 'final') red.pedir('ranking'); }, 45e3);
+pintarMenu(); setInterval(pintarMenu, 2e4);
 
 function avisar(txt, clase = '') { const a = $('aviso'); clearTimeout(tAviso); a.className = ''; void a.offsetWidth; a.textContent = txt; a.className = 'ver ' + clase; tAviso = setTimeout(() => (a.className = ''), 950); }
 function ayudar() {
@@ -250,12 +272,12 @@ function terminar() {
   $('titulo-final').textContent = t < bot.tiempo ? T('You beat the bot|Le ganaste al bot') : record && antes ? T('New personal best|Tu nuevo récord') : T('Finished|Llegaste');
   $('tiempo-final').textContent = seg(t) + ' s';
   $('cuadros').innerHTML = cuadros.map((c) => `<i class="${c}"></i>`).join('');
-  const dif = antes ? (record ? `${seg(antes.tiempo - t)} s ${T('faster than your previous best|mejor que tu marca anterior')}` : idioma === 'es' ? `A ${seg(t - antes.tiempo)} s de tu mejor marca` : `${seg(t - antes.tiempo)} s off your best`) : T('Your first time today|Tu primera marca de hoy');
+  const dif = antes ? (record ? `${seg(antes.tiempo - t)} s ${T('faster than your previous best|mejor que tu marca anterior')}` : idioma === 'es' ? `A ${seg(t - antes.tiempo)} s de tu mejor marca` : `${seg(t - antes.tiempo)} s off your best`) : T('Your first time on this map|Tu primera marca en este mapa');
   $('detalle').textContent = `${dif}\n${T('Bot|El bot hizo')} ${seg(bot.tiempo)} s`;
-  enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
+  $('puesto-dia').textContent = ''; enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
   $('copiar').textContent = T('Copy result|Copiar resultado');
   const emoji = { rapido: '🟩', medio: '🟨', lento: '🟧', caida: '🟥' };
-  $('copiar').dataset.base = $('copiar').dataset.texto = `Dailyswing ${diario ? numeroDia(fecha) : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
+  $('copiar').dataset.base = $('copiar').dataset.texto = `Dailyswing ${diario ? `${numeroDia(fecha)}, ${T('map|mapa')} ${del.n}` : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
   if (enviando) red.carrera(e.tick, grabadora.texto());
   tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0);
   setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); if (!chat.abierto()) $('otra').focus(); pintarMenu(); } }, 900);

@@ -7,5 +7,9 @@ export const TEMAS = {
   desierto: { nombre: 'Red canyon|Cañón rojo', tramos: ['curva', 'callejon', 'callejon', 'horquilla', 'picada'], lado: [7, 12], alto: [18, 38], calle: [22, 34], sube: [-6, 7], terrazas: 0.25 },
   noche: { nombre: 'Neon city|Ciudad de noche', tramos: ['ese', 'callejon', 'horquilla', 'curva'], lado: [5, 8], alto: [26, 48], calle: [18, 31], sube: [-3, 9], terrazas: 0.2 },
   selva: { nombre: 'Jungle ruins|Ruinas de la selva', tramos: ['ese', 'horquilla', 'horquilla', 'curva', 'picada'], lado: [6, 10], alto: [8, 20], calle: [20, 34], sube: [-5, 8], terrazas: 0.5 },
+  islas: { nombre: 'White islands|Islas blancas', tramos: ['curva', 'ese', 'curva', 'picada', 'callejon'], lado: [5, 9], alto: [8, 19], calle: [19, 33], sube: [-5, 9], terrazas: 0.45 },
+  otono: { nombre: 'Autumn temples|Templos de otoño', tramos: ['ese', 'ese', 'curva', 'horquilla', 'callejon'], lado: [6, 9], alto: [10, 24], calle: [20, 33], sube: [-2, 9], terrazas: 0.4 },
+  volcan: { nombre: 'Lava peaks|Picos de lava', tramos: ['callejon', 'horquilla', 'picada', 'picada', 'curva'], lado: [6, 11], alto: [16, 34], calle: [21, 34], sube: [-3, 11], terrazas: 0.28 },
+  dulce: { nombre: 'Candy land|Mundo de dulces', tramos: ['curva', 'horquilla', 'ese', 'picada'], lado: [5, 9], alto: [10, 23], calle: [19, 33], sube: [-4, 9], terrazas: 0.42 },
 };
 export const NOMBRES = Object.keys(TEMAS);

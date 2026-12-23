@@ -14,7 +14,10 @@ export function crearRed(mapa, recibir) {
   let sala = new URLSearchParams(location.search).get('sala') || ''; if (!/^[a-z0-9]{1,8}$/.test(sala)) sala = '';
   const mandar = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
   const saludar = () => mandar({ t: 'hola', id, nombre, aspecto: cargar(), mapa, sala });
-  const enviarPendiente = () => { let p; try { p = JSON.parse(leer('pendiente')); } catch {} if (p && lista) mandar({ t: 'carrera', mapa: p.mapa, datos: p.datos }); };
+  // Lo que falta enviar: la mejor carrera de cada mapa. Se manda de a una para no pasar el límite de mensajes
+  const pendientes = () => { let p; try { p = JSON.parse(leer('pendiente')); } catch {} return !p || typeof p !== 'object' ? {} : typeof p.mapa === 'string' ? { [p.mapa]: p } : p; };
+  const guardarPendientes = (p) => escribir('pendiente', Object.keys(p).length ? JSON.stringify(p) : null);
+  const enviarPendiente = () => { if (lista) Object.entries(pendientes()).forEach(([k, p], i) => setTimeout(() => mandar({ t: 'carrera', mapa: k, datos: p.datos }), i * 1500)); };
   function abrir() {
     try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/vivo`); } catch { return; }
     ws.onopen = () => saludar();
@@ -22,7 +25,7 @@ export function crearRed(mapa, recibir) {
       if (m.data === 'pong') return; let o; try { o = JSON.parse(m.data); } catch { return; }
       if (o.t === 'sala') { const nueva = !lista; lista = true; espera = 2000; otros = o.gente.length; if (nueva) enviarPendiente(); }
       else if (o.t === 'entra') otros++; else if (o.t === 'sale') otros--;
-      else if (o.t === 'puesto' || o.t === 'rechazo') escribir('pendiente', null);
+      else if (o.t === 'puesto' || o.t === 'rechazo') { const p = pendientes(); delete p[o.mapa]; guardarPendientes(p); }
       recibir(o);
     };
     ws.onclose = () => { lista = false; otros = 0; recibir({ t: 'corte' }); setTimeout(abrir, espera * (0.7 + Math.random() * 0.6)); espera = Math.min(60e3, espera * 2); };
@@ -34,7 +37,7 @@ export function crearRed(mapa, recibir) {
     llamarse(n) { n = limpiarNombre(n); if (!n || nombreFeo(n)) return false; if (n !== nombre) { nombre = n; escribir('nombre', n); saludar(); } return true; },
     abrirSala() { sala = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join(''); lista = false; saludar(); return sala; },
     // Si había una carrera mejor esperando, se queda esa
-    carrera(tics, datos) { let p; try { p = JSON.parse(leer('pendiente')); } catch {} if (!(p?.mapa === mapa && p.tics <= tics)) escribir('pendiente', JSON.stringify({ mapa, tics, datos })); enviarPendiente(); },
+    carrera(tics, datos) { const p = pendientes(); if (!(p[mapa]?.tics <= tics)) { p[mapa] = { tics, datos }; guardarPendientes(p); } enviarPendiente(); },
     // Junta varias posiciones por mensaje, y no manda nada si no hay nadie mirando
     posicion(ms, e, gesto) {
       if (!lista || !otros) { cola = []; salio = false; return; }

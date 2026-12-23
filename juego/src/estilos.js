@@ -119,6 +119,79 @@ export const ESTILOS = {
     planta: 'palmera', capas: ['#b9ab8a', '#a39a80', '#8fa070'], balcones: 0, toldos: 0, tanques: 0, arboles: 0.85, luz: null, ropa: false, soga: '#4f8a3a',
     aire: { grande: 'vec3(.62, .85, .3)', chico: 'vec3(1.3, 1.25, .55)', cae: 0.5, viento: 0.8 },
   },
+  islas: {
+    luces: [
+      { alto: '#1668c8', medio: '#7fcdf0', bajo: '#eaf6ea', sol: '#fff0c8', sombra: '#86b4ea', nube: '#ffffff', altura: 0.66 },
+      { alto: '#4a5cc0', medio: '#f0a0a8', bajo: '#ffd9a0', sol: '#ffc080', sombra: '#8f90dc', nube: '#ffe6da', altura: 0.32 },
+    ],
+    familias: [['#fbf8f0', '#f3ede0', '#fdfaf4', '#f6e6d6'], ['#fdfaf2', '#f1ece2', '#faf0dc', '#e9f0f6']], neon: ['#2f6fc4', '#2a5aa8', '#3f8fd8', '#2f6fc4', '#e0705a'],
+    techo: `vec2 e = vTam.xz - abs(vL.xz); float b = min(e.x, e.y); vec2 l = vL.xz / 1.5; float pie = smoothstep(.1, .22, abs(ruido(l * 1.3 + vS.x) - .5));
+      c = vS.y > .5 ? mix(vec3(.62, .66, .36), vec3(.78, .74, .46), fbm(vL.xz * .6)) : mix(vec3(.98, .97, .93), vec3(.8, .8, .78), pie * .5);
+      c = b < .45 ? vec3(1., .99, .96) : c * (.76 + .24 * smoothstep(.45, 2.2, b));`,
+    // Cal blanca, zócalo y postigos azules
+    pared: casa('vec3(1., .99, .95)', '1.25 + .7 * (1. - sqrt(max(0., 1. - ax * ax / .7)))', 'c *= .95 + .08 * fbm(vec2(s, v) * 1.4 + vS.x);'),
+    isla: ['#c9b27a', '#c79a6a', '#a87a5c', '#6f5a58'], hojas: ['#e0489a', '#f06cb0', '#d63f8a', '#7f9f5a', '#8fae66'], matas: ['#e0489a', '#8fae66', '#6f9a54', '#f06cb0'],
+    planta: 'arbol', tejados: ['#2f6fc4', '#3f8fd8', '#e0705a'], cupulas: ['#2f6fc4', '#2a5aa8', '#3f8fd8'], balcones: 0.1, toldos: 0.18, tanques: 0.55, arboles: 0.5, luz: '#ffe0a0', ropa: true, banderines: true, soga: '#6a7fa8',
+    aire: { grande: 'vec3(1., .5, .75)', chico: 'uSol * 1.2', cae: 0.7, viento: 2.5 },
+  },
+  otono: {
+    luces: [
+      { alto: '#4a7fb8', medio: '#f2cf9a', bajo: '#ffe6b8', sol: '#ffd08a', sombra: '#a08cb8', nube: '#fff0d8', altura: 0.42 },
+      { alto: '#4b3f80', medio: '#e07a6a', bajo: '#ffc27a', sol: '#ffa45c', sombra: '#8a6a9c', nube: '#ffd4bc', altura: 0.27 },
+    ],
+    familias: [['#f3e6cc', '#efe0c4', '#f7eddc', '#e6d3b4'], ['#f0e2c8', '#e9d6b8', '#f6ead4', '#dcc8a8']], neon: ['#a8322a', '#b8402e', '#8f2f2c', '#c04a30'],
+    techo: `vec2 e = vTam.xz - abs(vL.xz); float b = min(e.x, e.y), h = fbm(vL.xz * .8 + vS.x); vec2 l = abs(fract(vec2(vL.x / 3.2, vL.z / .8)) - .5);
+      c = vS.y > .5 ? mix(vec3(.5, .52, .24), vec3(.68, .6, .3), fbm(vL.xz * .6)) : mix(vec3(.5, .33, .24), vec3(.62, .43, .3), hash2(floor(vec2(vL.x / 3.2, vL.z / .8)))) * (1. - .3 * cerca * smoothstep(.42, .48, max(l.x, l.y)));
+      c = mix(c, mix(vec3(.86, .3, .12), vec3(.96, .62, .16), ruido(vL.xz * 3.)), smoothstep(.56, .66, h)); c = b < .5 ? vec3(.2, .22, .28) : c * (.72 + .28 * smoothstep(.5, 2.4, b));`,
+    // Madera roja, paneles de papel con luz y un alero oscuro por piso
+    pared: `${LISA} float piso = floor(v / 5.), f = v - piso * 5., n = max(1., floor(2. * w / 3.4)), an = 2. * w / n, x = (s + w) / an, id = floor(x); x = abs((x - id - .5) * an);
+      float q = az(id * 3.1 + piso * 7.7 + cara), borde = an * .5 - x; c = (q > .55 ? vC1 : vC2 * 1.12) * (.88 + .2 * fbm(vec2(s, v) * .5 + vS.x)); if (q <= .55) c *= 1. - .22 * cerca * step(.86, fract(s * 1.6));
+      if (f > 1.7 && f < 4.3 && x < an * .5 - .5 && q > .38) { vec2 r = abs(fract(vec2(x / .62, (f - 1.7) / .65)) - .5); float reja = max(step(.43, r.x), step(.43, r.y));
+        c = mix(vec3(.98, .92, .78), vec3(.42, .24, .18), reja); totalEmissiveRadiance += (1. - reja) * step(.66, q) * vec3(1.15, .66, .28) * (.55 + .45 * smoothstep(4.3, 1.9, f)); }
+      if (borde < .24 || abs(f - 4.55) < .2) c = vC2 * (.86 + .2 * ruido(vec2(s * 6., v * .7)));
+      if (f < .95) { float teja = abs(fract(s / .55) - .5); c = vec3(.2, .23, .3) * (.8 + .7 * f) * (1. - .35 * cerca * smoothstep(.3, .5, teja)); } else if (f < 1.5) c *= .62 + .3 * smoothstep(.95, 1.5, f);
+      if (H - v < 1.6) c = vec3(.5, .47, .46) * (.75 + .4 * az(floor(s / 1.3) + floor(v / .8) * 5.)); c *= 1. - .3 * smoothstep(H * .55, H, v);`,
+    isla: ['#b0993f', '#8f5f44', '#6f4a42', '#4a3640'], hojas: ['#d9402a', '#ee7a26', '#f4a92e', '#c22f34', '#e85c28'], matas: ['#e07a2e', '#c9452e', '#8f9a44', '#f0b040'],
+    planta: 'arbol', tejados: ['#38405a', '#444a5e'], pagoda: ['#a8322a', '#b8402e'], aleros: ['#34405c', '#3d4a68', '#2f4a56'], balcones: 0, toldos: 0, tanques: 0, arboles: 0.8, luz: '#ff6a3a', grandes: true, ropa: true, soga: '#4a2f38',
+    aire: { grande: 'vec3(1., .42, .14)', chico: 'vec3(1., .74, .24)', cae: 1.3, viento: 2 },
+  },
+  volcan: {
+    luces: [
+      { alto: '#34204e', medio: '#a8404a', bajo: '#ff9a52', sol: '#ffa860', sombra: '#8a5a86', nube: '#a8626a', altura: 0.3 },
+      { alto: '#1f2a50', medio: '#6a4a7c', bajo: '#f07a58', sol: '#ffb880', sombra: '#6a6296', nube: '#8f6a86', altura: 0.4 },
+    ],
+    familias: [['#5a4a58', '#4c4252', '#665260', '#54444c'], ['#4a4658', '#56506a', '#403c50', '#605066']], neon: ['#ff4a18', '#ff5a20', '#f03a1c'],
+    techo: `vec2 e = vTam.xz - abs(vL.xz); float g = fbm(vL.xz * .42 + vS.x), veta = 1. - smoothstep(.012, .04, abs(g - .5)); c = mix(vec3(.3, .25, .3), vec3(.44, .36, .4), fbm(vL.xz * 1.3)) * (.75 + .25 * smoothstep(0., 1.8, min(e.x, e.y)));
+      c = mix(c, vec3(.9, .3, .08), veta); totalEmissiveRadiance += veta * vC2 * 1.5;`,
+    // Columnas de basalto de distinta altura, con vetas de lava que brillan más abajo
+    pared: `${LISA} float t = (s + 60.) / 1.5, id = floor(t), x = abs(fract(t) - .5) * 1.5, k = az(id * 3.7 + cara), corte = v + k * 3.4, fila = floor(corte / 3.4);
+      c = mix(vC1, vC1 * 1.5, k * .7) * (.8 + .36 * fbm(vec2(s * .7, v * .35) + vS.x)); c *= 1. - .5 * smoothstep(.56, .74, x); c *= 1. - .3 * smoothstep(3.1, 3.4, corte - fila * 3.4); c *= .9 + .2 * az(id + fila * 5.1);
+      if (v < k * 1.3) c *= 1.35;
+      float hondo = smoothstep(H * .12, H, v), g = fbm(vec2(s * .26, v * .13) + vS.x * 1.3), veta = 1. - smoothstep(.008, .02 + .035 * hondo, abs(g - .5)); veta *= (.35 + .65 * hondo) * (.45 + .55 * cerca);
+      c = mix(c, vec3(.95, .24, .07), veta); totalEmissiveRadiance += veta * mix(vC2, vec3(1., .5, .16), veta * .45) * 1.7; totalEmissiveRadiance += vec3(.5, .13, .03) * smoothstep(H * .72, H, v);`,
+    isla: ['#4a3f4c', '#5a3438', '#a8402a', '#ff8a34'], hojas: ['#ff8a3a', '#ffb04a', '#ff6a4a', '#d0487a'], matas: ['#5a4a5c', '#6f5060', '#ff8a3a', '#4a4256'],
+    planta: 'cristal', capas: ['#5a4a58', '#4c4252'], balcones: 0, toldos: 0, tanques: 0, arboles: 0.7, luz: null, ropa: false, soga: '#3a2a38',
+    aire: { grande: 'vec3(1.7, .62, .16)', chico: 'vec3(1.5, .8, .3)', cae: -1.8, viento: 0.8, todos: true },
+  },
+  dulce: {
+    luces: [
+      { alto: '#5a8fe8', medio: '#ffc0dc', bajo: '#fff0d0', sol: '#fff0c0', sombra: '#b49af0', nube: '#fff4fa', altura: 0.55 },
+      { alto: '#7a5ad0', medio: '#ffa0c8', bajo: '#ffe0b0', sol: '#ffd0a0', sombra: '#a07ae0', nube: '#ffdcf0', altura: 0.34 },
+    ],
+    familias: [['#ff9fc4', '#fff0d2', '#9fe0d0', '#ffd070', '#c6a6f0', '#ffb8a0'], ['#f58fb8', '#a8d8f8', '#fff2dc', '#ffc890', '#b8e8b0', '#d8b0f4']],
+    techo: `vec2 e = vTam.xz - abs(vL.xz); float b = min(e.x, e.y); vec2 g = vL.xz / 1.15, o = floor(g); float h = hash2(o + vS.x), a = h * 6.28; vec2 p = (fract(g) - .5) * mat2(cos(a), -sin(a), sin(a), cos(a));
+      c = mix(vec3(1., .93, .95), vC2 * .5 + .5, .45) * (.92 + .1 * fbm(vL.xz * .7)); vec3 chispa = h < .25 ? vec3(1., .36, .56) : h < .5 ? vec3(.3, .74, .92) : h < .75 ? vec3(1., .78, .2) : vec3(.5, .82, .4);
+      if (abs(p.x) < .26 && abs(p.y) < .09) c = mix(c, chispa, cerca * .8 + .2); c *= .82 + .18 * smoothstep(0., 1.8, b);`,
+    // Capas de bizcocho y crema, confites y un baño que chorrea del borde
+    pared: `${LISA} float capa = mod(v, 5.2), onda = .16 * sin(s * 1.7 + vS.x); c = vC1 * (.93 + .12 * fbm(vec2(s, v) * 1.1 + vS.x)); if (fract(vS.x * 1.7) > .5) { float r = fract((s + v * .8) / 3.4); c = r < .5 ? c : vec3(1., .96, .94); }
+      if (abs(capa - 4.4 - onda) < .42) c = vec3(1., .97, .92) * (.94 + .1 * smoothstep(-.4, .4, 4.4 + onda - capa));
+      vec2 g = vec2(s / 2.6, (v - 1.8) / 5.2), o = floor(g), p = (fract(g) - .5) * vec2(2.6, 5.2); float q = az(o.x * 3.1 + o.y * 7.7 + cara), d = length(p); if (q > .45 && d < .74 && v > 3. && H - v > 1.4) { c = q > .8 ? vec3(1., .36, .5) : q > .62 ? vec3(.36, .74, .94) : vec3(1., .8, .26); c *= 1. - .3 * smoothstep(.5, .74, d); c += .3 * smoothstep(.2, .05, length(p + vec2(.24, .26))); }
+      float chorro = 1.1 + 2.6 * pow(ruido(vec2(s * .95, cara + vS.x)), 1.6) + .22 * sin(s * 4.); if (v < chorro) c = mix(vC2, vec3(1.), .3) * (1.06 - .22 * smoothstep(chorro - .5, chorro, v)); else if (v < chorro + .35) c *= .8;
+      c *= 1. - .22 * smoothstep(H * .55, H, v);`,
+    isla: ['#ffd9ea', '#c98a5c', '#8f5a44', '#5f3c3c'], hojas: ['#ff6f9f', '#5fc8e8', '#ffc03f', '#8fd860', '#b88af0'], matas: ['#ff9fc4', '#fff0f6', '#9fe0d0', '#ffd070'],
+    planta: 'paleta', tejados: ['#ff8fb4', '#9fd8f0', '#ffd070', '#c6a6f0'], tejadoAlto: 1.5, balcones: 0, toldos: 0, tanques: 0, arboles: 0.8, luz: '#ffd0e8', grandes: true, ropa: true, banderines: true, soga: '#a0587c',
+    aire: { grande: 'vec3(1., .55, .75)', chico: 'vec3(.7, .95, 1.1)', cae: 0.8, viento: 0.4, todos: true },
+  },
 };
 
 // Plantas: tronco apoyado en y = -0,9 y copa con su centro 2,7 por encima del piso
@@ -139,6 +212,15 @@ export function crearPlanta(tipo, pintar, deforma) {
       g.computeVertexNormals(); return g.rotateY(i * Math.PI * 2 / 9 + (i % 2) * 0.2).translate(0, 0.9 + (i % 2) * 0.18, 0);
     });
     return { tronco: new THREE.CylinderGeometry(0.13, 0.26, 3.8, 7).translate(0, 0.8, 0), color: '#8a6a48', copa: mergeGeometries(hojas), dosLados: true };
+  }
+  if (tipo === 'cristal') {
+    const punta = (r, h, x, z, giro, inclina) => { const g = new THREE.CylinderGeometry(r * 0.12, r, h, 5).translate(0, h / 2, 0).rotateX(inclina).rotateY(giro).translate(x, -2.75, z).toNonIndexed(); g.computeVertexNormals(); return g; };
+    return { copa: mergeGeometries([punta(0.5, 3.4, 0, 0, 0, 0.05), punta(0.36, 2.3, 0.2, 0.2, 1, 0.42), punta(0.32, 1.9, -0.2, 0.1, 3.4, 0.5), punta(0.28, 1.5, 0, -0.2, 5.2, 0.62)]) };
+  }
+  if (tipo === 'paleta') {
+    // Disco con espiral: gajos blancos y del color de cada una
+    const gajos = Array.from({ length: 12 }, (_, i) => pintar(new THREE.CylinderGeometry(1.45, 1.45, 0.42, 4, 1, false, i * Math.PI / 6, Math.PI / 6).rotateX(Math.PI / 2), i % 2 ? '#ffffff' : '#ffd8e4'));
+    return { tronco: new THREE.CylinderGeometry(0.11, 0.11, 3, 8).translate(0, 0.4, 0), color: '#fff6ee', pintada: true, copa: mergeGeometries([...gajos, pintar(new THREE.TorusGeometry(1.45, 0.21, 8, 28), '#ffffff')]) };
   }
   return { tronco: new THREE.CylinderGeometry(0.13, 0.24, 2.2, 7), color: '#7a5242', copa: mergeGeometries([blob(1.35, 0, 0.2, 0), blob(1, 1, -0.2, 0.4), blob(0.95, -0.85, -0.1, 0.55), blob(0.9, 0.05, -0.15, -1), blob(0.85, 0.35, 1, 0.1)]) };
 }

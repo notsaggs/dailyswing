@@ -89,30 +89,38 @@ export function crearEscena(mundo, lienzo) {
   const balconDe = (fino) => mergeGeometries([caj(2.5, 0.16, 1.2, 0, 0, 0.58, '#f3dfc2'), caj(2.5, 0.07, 0.07, 0, 0.95, 1.08, '#3a2f45'), caj(0.06, 0.07, 1.1, -1.18, 0.95, 0.55, '#3a2f45'), caj(0.06, 0.07, 1.1, 1.18, 0.95, 0.55, '#3a2f45'), ...barrotes,
     caj(1.5, 0.26, 0.28, 0, 0.2, 1.28, '#c25f3c'), hojaG(0.28, -0.5, 0.45, 1.3, '#5f9a4a', fino), hojaG(0.32, 0, 0.48, 1.32, '#6fae52', fino), hojaG(0.27, 0.5, 0.44, 1.3, '#5f9a4a', fino), hojaG(0.12, -0.25, 0.68, 1.42, '#ff7d8f', fino), hojaG(0.12, 0.3, 0.66, 1.44, '#ffd0dc', fino)]);
   const toldo = mergeGeometries(Array.from({ length: 6 }, (_, i) => pintar(new THREE.BoxGeometry(0.42, 0.07, 1.3).rotateX(0.55).translate(-1.05 + i * 0.42, 0, 0.55), i % 2 ? '#ffffff' : '#8a8a8a')));
-  const balcones = [], toldos = [], tanques = [], troncos = [], copas = [], matas = [], techos = [], capas = [], carteles = [], tropa = E.balcones || E.toldos || E.carteles, planta = crearPlanta(E.planta, pintar, deforma);
+  const balcones = [], toldos = [], tanques = [], troncos = [], copas = [], matas = [], techos = [], capas = [], aleros = [], carteles = [], tropa = E.balcones || E.toldos || E.carteles, planta = crearPlanta(E.planta, pintar, deforma);
   const arbol = (g, x, y, z, s, c) => { const a = r() * 6.28; troncos.push({ g, m: matriz(x, y + 0.9 * s, z, a, s) }); copas.push({ g, c, m: matriz(x, y + 2.7 * s, z, a, s * entre(0.9, 1.15)) }); };
   for (const [ic, c] of casas.entries()) {
     const top = c.y + c.hy, verde = c.tipo === 'terraza' || c.tipo === 'salida';
+    if (!verde && E.aleros) { const k = elegir(E.aleros); for (let y = top - 0.55; y > c.y - c.hy + 3; y -= 5) aleros.push({ g: de(ic, 6), c: k, m: matriz(c.x, y, c.z, 0, c.hx + 1.25, 1, c.hz + 1.25) }); }
     if (!verde && tropa) for (const [lx, sg] of [[false, 1], [false, -1], [true, 1], [true, -1]]) {
       const w = lx ? c.hz : c.hx, n = Math.floor(2 * w / 3.9), an = 2 * w / n, pisos = Math.floor((c.hy * 2 - 4.6) / 4.4);
       for (let p = 0; p < pisos; p++) for (let id = 0; id < n; id++) {
         const k = r(); if (k > (c.tipo === 'fondo' ? 0.1 : Math.max(E.toldos, E.balcones, E.carteles || 0))) continue;
         const s = (id + 0.5) * an - w, y = top - p * 4.4, ry = lx ? sg * Math.PI / 2 : sg > 0 ? 0 : Math.PI, f = sg * (lx ? c.hx : c.hz);
         const px = c.x + (lx ? f : s), pz = c.z + (lx ? s : f), g = de(ic, (lx ? 0 : 2) + (sg > 0 ? 1 : 0));
-        if (E.carteles) carteles.push({ g, c: elegir(E.neon), m: matriz(px, y - 4, pz, ry, 1, entre(0.8, 1.5), 1) }); else if (k < E.balcones) balcones.push({ g, m: matriz(px, y - 3.72, pz, ry) }); else toldos.push({ g, c: elegir(F), m: matriz(px, y - 0.95, pz, ry) });
+        if (E.carteles) carteles.push({ g, c: elegir(E.neon), m: matriz(px, y - 4, pz, ry, 1, entre(0.8, 1.5), 1) }); else if (k < E.balcones) balcones.push({ g, m: matriz(px, y - 3.72, pz, ry) }); else toldos.push({ g, c: elegir(E.neon || F), m: matriz(px, y - 0.95, pz, ry) });
       }
     }
     if (c.tipo === 'fondo' && E.capas) { let y = top; for (const k of [0.76, 0.5, 0.26]) { const h = Math.min(c.hx, c.hz) * entre(0.45, 0.8); capas.push({ g: de(ic, 4), c: elegir(E.capas), m: matriz(c.x, y + h / 2, c.z, 0, c.hx * 2 * k, h, c.hz * 2 * k) }); y += h; } }
+    else if (c.tipo === 'fondo' && E.pagoda) { let y = top; for (const k of [1, 0.72, 0.46]) { // cuerpo y alero, cada vez más chicos
+      const h = Math.min(c.hx, c.hz) * 0.5; if (k < 1) capas.push({ g: de(ic, 4), c: elegir(E.pagoda), m: matriz(c.x, y + h / 2, c.z, 0, c.hx * 1.5 * k, h, c.hz * 1.5 * k) });
+      if (k < 1) y += h; techos.push({ g: de(ic, 4), c: elegir(E.tejados), m: matriz(c.x, y + h * 0.4, c.z, 0, c.hx * 2.7 * k, h * 0.8, c.hz * 2.7 * k) }); y += h * 0.3; } }
+    else if (c.tipo === 'fondo' && E.cupulas && r() < 0.6) tanques.push({ g: de(ic, 4), c: elegir(E.cupulas), m: matriz(c.x, top, c.z, 0, Math.min(c.hx, c.hz) * 0.42) });
     else if (c.tipo === 'fondo' && r() < 0.65) { const k = E.tejadoAlto || 1; techos.push({ g: de(ic, 4), c: elegir(E.tejados), m: matriz(c.x, top + Math.min(c.hx, c.hz) * 0.38 * k, c.z, 0, c.hx * 2.2, Math.min(c.hx, c.hz) * 0.8 * k, c.hz * 2.2) }); }
     else if (!verde) {
-      if (r() < E.tanques) tanques.push({ g: de(ic, 4), c: elegir(['#f1e6d2', '#5e93b8', '#cf6b48']), m: matriz(c.x + entre(-0.5, 0.5) * c.hx, top + 1.2, c.z + entre(-0.5, 0.5) * c.hz) });
+      if (r() < E.tanques) tanques.push({ g: de(ic, 4), c: elegir(E.cupulas || ['#f1e6d2', '#5e93b8', '#cf6b48']), m: matriz(c.x + entre(-0.5, 0.5) * c.hx, top + (E.cupulas ? 0 : 1.2), c.z + entre(-0.5, 0.5) * c.hz) });
       if (r() < E.arboles) arbol(de(ic, 4), c.x + entre(-0.55, 0.55) * c.hx, top, c.z + entre(-0.55, 0.55) * c.hz, entre(0.8, 1.2), elegir(HOJAS));
     } else for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (c.tipo === 'salida' ? az > 0 : r() < 0.7) arbol(de(ic, 4), c.x + ax * (c.hx - 1.8), top, c.z + az * (c.hz - 1.8), entre(1.1, 1.6), elegir(HOJAS));
     for (let i = 0; i < (c.tipo === 'fondo' ? 2 : 6); i++) { const lx = r() < 0.5, s = r() < 0.5 ? -1 : 1; matas.push({ g: de(ic, 5), c: elegir(E.matas), m: matriz(c.x + (lx ? s * c.hx * 1.13 : entre(-1, 1) * c.hx), c.y - c.hy + 0.75, c.z + (lx ? entre(-1, 1) * c.hz : s * c.hz * 1.13), r() * 6, entre(0.6, 1.3)) }); }
   }
   muchas(balconDe(1), lam({ vertexColors: true }), balcones, { detalle: 2, lejana: balconDe(0) }); muchas(toldo, lam({ vertexColors: true }), toldos, { detalle: 1 });
   muchas(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4), lam({ flatShading: true }), techos);
-  muchas(mergeGeometries([new THREE.CylinderGeometry(1.1, 1.1, 1.9, 16), new THREE.ConeGeometry(1.25, 0.6, 16).translate(0, 1.2, 0)]), lam(), tanques, { detalle: 1 });
+  muchas(new THREE.CylinderGeometry(0.86 * Math.SQRT2, Math.SQRT2, 1, 4).rotateY(Math.PI / 4), lam({ flatShading: true }), aleros);
+  // Tanques de agua, o cúpulas sobre una base blanca
+  if (E.cupulas) muchas(mergeGeometries([pintar(new THREE.CylinderGeometry(1.9, 1.9, 1.3, 20).translate(0, 0.65, 0), '#ffffff'), pintar(new THREE.CylinderGeometry(2.02, 2.02, 0.2, 20).translate(0, 1.35, 0), '#ffffff')]), lam({ vertexColors: true }), tanques.map((t) => ({ ...t, c: '#fbf6ea' })));
+  muchas(E.cupulas ? mergeGeometries([new THREE.SphereGeometry(1.85, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.4, 0), new THREE.SphereGeometry(0.2, 8, 6).translate(0, 3.35, 0)]) : mergeGeometries([new THREE.CylinderGeometry(1.1, 1.1, 1.9, 16), new THREE.ConeGeometry(1.25, 0.6, 16).translate(0, 1.2, 0)]), lam(), tanques, E.cupulas ? {} : { detalle: 1 });
   if (planta.tronco) muchas(planta.tronco, lam({ color: planta.color }), troncos);
   muchas(new THREE.BoxGeometry(1, 1, 1), lam(), capas);
   // Carteles de neón: marco oscuro y trazos de luz
