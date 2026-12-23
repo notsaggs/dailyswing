@@ -56,6 +56,7 @@ a.manda({ t: 'carrera', mapa, datos: lenta.datos }); let p = await a.espera('pue
 b.manda({ t: 'rival', mapa }); let r = await b.espera('rival'); assert.equal(r.nombre, 'Ana'); assert(r.rastro.length > 100);
 b.manda({ t: 'carrera', mapa, datos: rapida.datos }); p = await b.espera('puesto'); assert.equal(p.puesto, 1); assert.equal(p.total, 2);
 a.manda({ t: 'ranking', mapa }); r = await a.espera('ranking'); assert.deepEqual([r.puesto, r.total, r.top[0][0], r.conectados >= 3], [2, 2, 'bBetob', true]);
+c.manda({ t: 'rival', mapa }); r = await c.espera('rival'); assert.equal(r.nombre, 'bBetob', 'quien no corrió ve al mejor, no al último'); b.manda({ t: 'rival', mapa }); assert.equal((await b.espera('rival')).rastro, undefined, 'el primero corre contra el bot');
 a.manda({ t: 'ver', mapa, puesto: 1 }); r = await a.espera('ver'); assert.deepEqual([r.nombre, r.tics, r.rastro.length > 100], ['bBetob', rapida.tics, true]);
 a.manda({ t: 'ver', mapa, puesto: 9 }); assert.equal((await a.espera('ver')).rastro, undefined);
 await new Promise((ok) => setTimeout(ok, 3000));

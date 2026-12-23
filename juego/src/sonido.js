@@ -22,15 +22,18 @@ export function despertar() {
   s.connect(tono).connect(viento).connect(salida); s.start();
 }
 // El viento acompaña solo cuando vas muy rápido, y suave. nivelViento lo ajusta el jugador (0 a 1)
-let nivelViento = 0.5;
+let nivelViento = 0.5, tMuestra;
 try { const g = localStorage.getItem('colgado:viento'); if (g !== null && g >= 0 && g <= 1) nivelViento = Number(g); } catch {}
 export const volumenViento = () => nivelViento;
-export function ponerViento(n) { nivelViento = n; try { localStorage.setItem('colgado:viento', n); } catch {} }
+export function ponerViento(n) {
+  nivelViento = n; soplar(54); clearTimeout(tMuestra); tMuestra = setTimeout(() => soplar(0), 700); // se oye un momento, para elegirlo
+  try { localStorage.setItem('colgado:viento', n); } catch {}
+}
 export function soplar(v) {
   if (!ctx) return;
-  const k = Math.max(0, Math.min(1, (v - 45) / 10)); // la velocidad normal ronda los 45 m/s: suena solo en los picos
-  viento.gain.setTargetAtTime(k * k * 0.09 * nivelViento, ctx.currentTime, v ? 0.25 : 0.08);
-  tono.frequency.setTargetAtTime(220 + k * 380, ctx.currentTime, 0.25);
+  clearTimeout(tMuestra); const k = Math.max(0, Math.min(1, (v - 41) / 15)); // lo normal son unos 44 m/s: ahí apenas asoma, y crece en los picos
+  viento.gain.setTargetAtTime(k * k * 0.68 * nivelViento, ctx.currentTime, v ? 0.25 : 0.08);
+  tono.frequency.setTargetAtTime(300 + k * 700, ctx.currentTime, 0.25);
 }
 function nota(f0, f1, dur, vol, tipo = 'triangle', demora = 0) {
   if (!ctx) return;

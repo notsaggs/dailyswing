@@ -43,7 +43,7 @@ const yo = crearPersonaje(esc);
 const fBot = crearPersonaje(esc, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(esc, { fantasma: '#ffffff' });
 const vestir = (a) => { yo.vestir(a); fMio.vestir(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
-const rivales = crearRivales(esc, cam, $('nombres')); let rival = null; // el fantasma a seguir: quien está arriba en el ranking, o el bot
+const rivales = crearRivales(esc, cam, $('nombres')); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del día, o el bot
 
 let marca = null;
 try { marca = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
@@ -88,7 +88,7 @@ const red = crearRed(fecha, (o) => {
   else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival && estado !== 'mirar') fBot.vestir(o.aspecto); }
   else if (o.t === 'puesto') { enviando = false; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; $('copiar').dataset.texto = $('copiar').dataset.base + `\n${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n${location.origin}`; red.pedir('ranking'); red.pedir('rival'); }
   else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s map counts for the leaderboard|Solo el mapa de hoy suma al ranking') : T('This race could not be verified|No se pudo validar esta carrera'); }
-  else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') red.pedir('ranking'); }
+  else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') { red.pedir('ranking'); if (diario) red.pedir('rival'); } else rivalViejo = diario; }
   if (['sala', 'entra', 'sale', 'corte', 'ranking'].includes(o.t)) pintarRanking();
 });
 const ponerOjos = (c) => { $('ojos').hidden = !c; $('ojos').lastElementChild.textContent = c; }; // cuántos te están mirando
@@ -147,6 +147,7 @@ function seguirGesto(dt) {
 
 function empezar() {
   gesto = 0; rueda.cerrar(); chat.cerrar();
+  if (rivalViejo) { rivalViejo = false; red.pedir('rival'); } // alguien llegó durante la carrera anterior
   grabadora = crearGrabadora(); document.body.classList.remove('con-tabla');
   e = crearEstado(mundo); yaw = 0; pitch = 0.1; acum = 0; caidasPorTramo = [];
   rastro = [foto(e)]; previo.set(e.x, e.y, e.z); pos.copy(previo); yo.reset(pos); yo.ver(true);
@@ -288,7 +289,7 @@ addEventListener('keydown', (ev) => {
   if (n && !ev.repeat && (estado === 'jugando' || estado === 'final')) { if (n < SECRETO) actuar(+n); else if (n === '6' || n === '7') actuar(SECRETO); }
   if (ev.code === 'KeyE' && !ev.repeat && (estado === 'jugando' || estado === 'final')) rueda.abrir();
   if (ev.code === 'Escape' && rueda.abierta()) rueda.cerrar();
-  if (!ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === 'KeyT' && ['jugando', 'pausa', 'final', 'mirar'].includes(estado) || ev.code === 'Enter' && estado === 'jugando')) { ev.preventDefault(); return escribir(); }
+  if (!ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === 'KeyT' && ['menu', 'jugando', 'pausa', 'final', 'mirar'].includes(estado) && !ev.target.matches?.('input, select') || ev.code === 'Enter' && estado === 'jugando')) { ev.preventDefault(); return escribir(); }
   if (estado !== 'jugando') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault();
   if (ev.repeat) return;
@@ -395,7 +396,8 @@ function flechaAlAro() {
 // Rendimiento en pantalla: apagado salvo que se active en la pausa
 let nVuelo = 0, ultVuelo = null;
 let verFps = false; try { verFps = localStorage.getItem('colgado:fps') === 'si'; } catch {}
-$('ver-chat').checked = chat.activo(); $('b-chat').hidden = !chat.activo(); $('ver-chat').onchange = () => { chat.activar($('ver-chat').checked); $('b-chat').hidden = !chat.activo(); };
+const pintarChat = () => { const s = chat.activo(); $('ver-chat').textContent = 'Chat: ' + (s ? T('on|sí') : T('off|no')); $('ver-chat').setAttribute('aria-pressed', s); $('b-chat').hidden = !s; };
+$('ver-chat').onclick = () => { chat.activar(!chat.activo()); pintarChat(); }; pintarChat();
 $('ver-fps').checked = verFps; $('ver-fps').onchange = () => { verFps = $('ver-fps').checked; $('cuadros-seg').hidden = !verFps; $('cuadros-seg').textContent = ''; tFps = 0; try { localStorage.setItem('colgado:fps', verFps ? 'si' : 'no'); } catch {} };
 let nFps = 0, tFps = 0, peor = 0, antesFps = 0; $('cuadros-seg').hidden = !verFps;
 function contar(ms) { peor = Math.max(peor, ms - antesFps); antesFps = ms; nFps++; if (ms - tFps > 500) { if (tFps) $('cuadros-seg').textContent = `${Math.round(nFps * 1000 / (ms - tFps))} fps, ${T('worst frame|peor cuadro')} ${Math.round(peor)} ms, ${vista.info()}`; tFps = ms; nFps = peor = 0; } }

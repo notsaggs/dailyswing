@@ -149,10 +149,10 @@ export class Mundo extends DurableObject {
     const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id);
     return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.gente.size };
   }
-  // El fantasma a seguir es quien está justo arriba tuyo; si todavía no corriste, el último
+  // El fantasma a seguir es el mejor del día. Quien ya es el primero corre contra el bot
   rival(ws, d, mapa) {
     if (!this.fechaVale(mapa)) return;
-    const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id), r = i < 0 ? t.at(-1) : t[i - 1];
+    const p = this.tabla(mapa)[0], r = p?.id === d.id ? null : p;
     const f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', mapa, r.id)][0];
     this.mandar(ws, f ? { t: 'rival', mapa, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'rival', mapa });
   }

@@ -167,7 +167,7 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 
 /* Chat */
 #chat { position: fixed; z-index: 2; left: var(--margen); bottom: 62px; width: min(340px, 32vw); display: none; pointer-events: none; }
-[data-estado=jugando] #chat, [data-estado=pausa] #chat, [data-estado=final] #chat, [data-estado=mirar] #chat { display: block; }
+[data-estado=jugando] #chat, [data-estado=pausa] #chat, [data-estado=final] #chat, [data-estado=mirar] #chat, [data-estado=menu] #chat { display: block; }
 #lineas { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; max-height: 210px; overflow: hidden; }
 #lineas p { flex: none; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; transition: opacity .4s; }
 #lineas b, #lineas button { font: 800 18px/1.25 Sofia, sans-serif; color: var(--amarillo); background: none; border: 0; padding: 0; -webkit-text-stroke: inherit; paint-order: inherit; }
@@ -177,7 +177,7 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 #ir-chat { margin-top: 0; padding: 10px 0; } #chat-pista { font-size: 16px; }
 [data-estado=jugando] #ir-chat, [data-estado=jugando] #chat-pista { display: none; }
 body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: auto; }
-[data-estado=final] #chat { top: 20px; bottom: auto; }
+[data-estado=final] #chat, [data-estado=menu] #chat { top: 20px; bottom: auto; }
 [data-estado=pausa] #chat { left: auto; right: var(--margen); bottom: 26px; }
 .tactil[data-estado=jugando] #chat { top: 156px; bottom: auto; width: min(320px, 70vw); }
 #b-chat { position: absolute; left: 86px; bottom: 98px; width: 64px !important; height: 64px !important; font-size: 15px !important; }
@@ -193,3 +193,10 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: 
 #ojos { position: absolute; right: var(--margen); top: 20px; display: flex; align-items: center; gap: 8px; font-size: 26px; line-height: 1; -webkit-text-stroke: 5px var(--tinta); paint-order: stroke fill; } #ojos b { font-weight: 850; font-variant-numeric: tabular-nums; }
 #ojos svg { width: 38px; overflow: visible; } #ojos path { fill: #fff; stroke: var(--tinta); stroke-width: 2.6; stroke-linejoin: round; } #ojos circle { fill: var(--tinta); stroke: none; }
 .tactil #ojos { top: 82px; }
+/* Chat en el menú: tres líneas arriba del título, o a la derecha si la ventana es baja */
+[data-estado=menu] #lineas p:nth-last-child(n+4), [data-estado=menu] #chat-pista { display: none; }
+[data-estado=menu] #ir-chat { padding: 6px 0; }
+@media (max-height: 700px) and (min-aspect-ratio: 1/1) { [data-estado=menu] #chat { top: 70px; left: auto; right: var(--margen); width: 310px; } [data-estado=menu] #lineas p:nth-last-child(n+3) { display: none; } }
+@media (max-aspect-ratio: 1/1) { [data-estado=menu] #chat { top: 74px; width: calc(100vw - 2 * var(--margen)); } }
+@media (max-width: 460px) { [data-estado=menu] #chat, [data-estado=pausa] #chat { top: 112px; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #arriba { gap: 12px; top: 10px; } #arriba button, #arriba a { font-size: 16px; } [data-estado=menu] #chat { top: 52px; width: 240px; } [data-estado=menu] #lineas p:nth-last-child(n+2) { display: none; } }
