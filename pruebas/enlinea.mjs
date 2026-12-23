@@ -1,0 +1,60 @@
+// Prueba la parte en línea con jugadores simulados. Necesita el servidor andando: node servidor.mjs
+// Uso: node pruebas/enlinea.mjs [ws://localhost:5180/api/vivo]
+import assert from 'node:assert/strict';
+import { mapaDelDia } from '../juego/src/mapa.js';
+import { DT, crearEstado, paso } from '../juego/src/sim.js';
+import { crearGrabadora, repetir, fino } from '../juego/src/repeticion.js';
+const URL_ = process.argv[2] || 'ws://localhost:5180/api/vivo';
+const mapa = new Date(Date.UTC(2031, 0, 1 + Math.floor(Math.random() * 3e4))).toISOString().slice(0, 10), mundo = mapaDelDia(mapa); // una fecha lejana, para no tocar el ranking de hoy
+const id = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+// Corre con un piloto sencillo y graba
+function correr(suelta) {
+  const e = crearEstado(mundo), g = crearGrabadora(), en = { yaw: 0, pitch: 0.06, adelante: 1, lado: 0, gancho: false, salto: false, dash: false, volver: false };
+  let y = 0;
+  while (!e.termino && e.tick < 120 * 200) {
+    const a = mundo.aros[e.aro], d = Math.atan2(-(a.x - e.x), -(a.z - e.z)) - y; y += Math.max(-0.03, Math.min(0.03, Math.atan2(Math.sin(d), Math.cos(d)))); en.yaw = fino(y);
+    en.gancho = e.gancho ? !(e.tGancho > 0.5 && Math.atan2(e.vy, Math.hypot(e.vx, e.vz)) > suelta || e.tGancho > 3) : !e.apretado && (e.vy < -8 || e.piso);
+    paso(mundo, e, en); if (e.empezo) g.anotar(en);
+  }
+  return { tics: e.tick, datos: g.texto(), termino: e.termino };
+}
+function conectar(nombre, extra = {}) {
+  const ws = new WebSocket(URL_), cola = [], esperan = [];
+  ws.onmessage = (m) => { const o = JSON.parse(m.data), i = esperan.findIndex((x) => x.t === o.t); if (i >= 0) esperan.splice(i, 1)[0].ok(o); else cola.push(o); };
+  const j = { ws, id: id(), manda: (o) => ws.send(JSON.stringify(o)), cola,
+    espera: (t) => new Promise((ok, mal) => { const i = cola.findIndex((x) => x.t === t); if (i >= 0) return ok(cola.splice(i, 1)[0]); esperan.push({ t, ok }); setTimeout(() => mal(new Error(`${nombre} no recibió ${t}`)), 8000).unref(); }) };
+  return new Promise((ok, mal) => { ws.onerror = () => mal(new Error('No se pudo conectar a ' + URL_)); ws.onopen = () => { j.manda({ t: 'hola', id: j.id, nombre, mapa, sala: '', aspecto: {}, ...extra }); ok(j); }; });
+}
+
+const carreras = [0.55, 0.45, 0.65, 0.75].map(correr).filter((c) => c.termino).sort((a, b) => a.tics - b.tics);
+assert(carreras.length >= 2);
+let t = performance.now(); for (const c of carreras) assert.equal(repetir(mundo, c.datos).tics, c.tics, 'repetir da el mismo tiempo');
+console.log(`repetición exacta en ${carreras.length} carreras, ${((performance.now() - t) / carreras.length).toFixed(1)} ms y ${(carreras[0].datos.length / 1024).toFixed(1)} KB cada una`);
+
+const a = await conectar('Ana'); assert.equal((await a.espera('sala')).gente.length, 0);
+const b = await conectar('<b>Beto</b>'); const s = await b.espera('sala');
+assert.equal(s.nombre, 'bBetob', 'el nombre llega limpio'); assert.equal(s.gente[0].nombre, 'Ana'); assert.equal((await a.espera('entra')).nombre, 'bBetob');
+const c = await conectar('Caro', { sala: 'amigos' }); assert.equal((await c.espera('sala')).gente.length, 0, 'la sala de amigos está aparte');
+b.manda({ t: 'm', e: 1, q: [[1, 2, 3, 4], [80, 2, 3, 4, 5, 6, 7]] }); assert.deepEqual((await a.espera('m')).q[1], [80, 2, 3, 4, 5, 6, 7]);
+b.manda({ t: 'm', e: 1, q: [['x', 2, 3, 4]] }); // inválido: no se reenvía
+
+const [rapida, lenta] = [carreras[0], carreras.at(-1)];
+a.manda({ t: 'carrera', mapa, datos: lenta.datos }); let p = await a.espera('puesto'); assert.deepEqual([p.puesto, p.total, p.tics], [1, 1, lenta.tics]); assert.equal((await b.espera('llego')).nombre, 'Ana');
+b.manda({ t: 'rival', mapa }); let r = await b.espera('rival'); assert.equal(r.nombre, 'Ana'); assert(r.rastro.length > 100);
+b.manda({ t: 'carrera', mapa, datos: rapida.datos }); p = await b.espera('puesto'); assert.equal(p.puesto, 1); assert.equal(p.total, 2);
+a.manda({ t: 'ranking', mapa }); r = await a.espera('ranking'); assert.deepEqual([r.puesto, r.total, r.top[0][0], r.conectados >= 3], [2, 2, 'bBetob', true]);
+a.manda({ t: 'ver', mapa, puesto: 1 }); r = await a.espera('ver'); assert.deepEqual([r.nombre, r.tics, r.rastro.length > 100], ['bBetob', rapida.tics, true]);
+a.manda({ t: 'ver', mapa, puesto: 9 }); assert.equal((await a.espera('ver')).rastro, undefined);
+await new Promise((ok) => setTimeout(ok, 3000));
+const roto = rapida.datos.slice(0, 400) + 'AAAA' + rapida.datos.slice(404);
+for (const datos of [roto, 'basura!', '', 7, rapida.datos.slice(0, 1000)]) { c.manda({ t: 'carrera', mapa, datos }); assert.equal((await c.espera('rechazo')).motivo, 'datos'); await new Promise((ok) => setTimeout(ok, 1300)); }
+assert.equal(a.cola.filter((x) => x.t === 'm').length, 0, 'lo inválido no llega a los demás');
+const feo = await conectar('Hitl3r'); assert(!/hitl/i.test((await feo.espera('sala')).nombre));
+
+// Grupos de 12, y corte a quien inunda
+const muchos = await Promise.all(Array.from({ length: 9 }, (_, i) => conectar('J' + i))); const cuantos = await Promise.all(muchos.map(async (j) => (await j.espera('sala')).gente.length)); assert(Math.max(...cuantos) <= 11);
+const cerro = new Promise((ok) => (muchos[0].ws.onclose = (ev) => ok(ev.code))); for (let i = 0; i < 400; i++) muchos[0].manda({ t: 'm', e: 1, q: [] }); assert.equal(await cerro, 1008);
+b.ws.close(); await a.espera('sale');
+for (const j of [a, c, feo, ...muchos]) j.ws.close();
+console.log('en línea: sala, amigos, posiciones, ranking, fantasma, rechazos y límites bien'); process.exit(0);

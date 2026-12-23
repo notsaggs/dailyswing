@@ -1,0 +1,207 @@
+// El mapa sale de la fecha (UTC): misma fecha, mismo mapa para todos.
+import { DT, P, crearEstado, paso, tiempo } from './sim.js';
+import { sin, cos, atan2, hypot } from './mate.js';
+import { TEMAS, NOMBRES } from './temas.js';
+
+const PRIMER_DIA = Date.UTC(2026, 11, 23);
+
+export const fechaHoy = () => new Date().toISOString().slice(0, 10);
+export const numeroDia = (f) => Math.round((Date.parse(f + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
+
+export function azar(texto) {
+  let h = 2166136261;
+  for (let i = 0; i < texto.length; i++) h = Math.imul(h ^ texto.charCodeAt(i), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Tramos con los que se arma el recorrido. giro: radianes por punto; el signo se elige al azar.
+const TRAMOS = {
+  curva: { puntos: [3, 4], giro: [0.36, 0.52] },
+  horquilla: { puntos: [3, 3], giro: [0.62, 0.76] },
+  ese: { puntos: [4, 4], giro: [0.42, 0.6], alterna: true },
+  callejon: { puntos: [2, 3], giro: [0.05, 0.25], angosto: true },
+  picada: { puntos: [2, 2], giro: [0.1, 0.35], baja: true },
+};
+const ANILLOS = 9, PASO = 50;
+
+function trazar(r, T) {
+  const entre = (a, b) => a + (b - a) * r();
+  let rumbo = 0, x = 0, y = 7, z = -6, ultimo = '', lado = r() < 0.5 ? -1 : 1;
+  const pts = [{ x, y, z, rumbo, giro: 0 }], total = ANILLOS * 2;
+  let cola = [{ giro: 0.05 }];
+  while (pts.length <= total) {
+    if (!cola.length) {
+      const nombres = T.tramos.filter((n) => n !== ultimo);
+      ultimo = nombres[Math.floor(r() * nombres.length)];
+      const t = TRAMOS[ultimo], n = Math.round(entre(...t.puntos)), g = entre(...t.giro);
+      lado = r() < 0.7 ? -lado : lado;
+      for (let i = 0; i < n; i++) cola.push({ giro: g * lado * (t.alterna && i >= n / 2 ? -1 : 1), angosto: t.angosto, baja: t.baja });
+    }
+    const c = cola.shift();
+    rumbo += c.giro;
+    x -= sin(rumbo) * PASO; z -= cos(rumbo) * PASO;
+    y = Math.max(-22, Math.min(48, y + (c.baja ? entre(-13, -8) : entre(...T.sube))));
+    // El recorrido no puede volver a pasar por donde ya pasó
+    for (let i = 0; i < pts.length - 2; i++) if (hypot(pts[i].x - x, pts[i].z - z) < 78) return null;
+    pts.push({ x, y, z, rumbo, giro: c.giro, angosto: c.angosto });
+  }
+  return pts;
+}
+
+// Una fecha usa todas las temáticas cada cinco días, en distinto orden. Una clave como "noche-ab12" fija la suya.
+export const esFecha = (c) => /^\d{4}-\d{2}-\d{2}$/.test(c) && !isNaN(Date.parse(c + 'T00:00:00Z'));
+export function temaDe(clave) {
+  const pre = clave.split('-')[0];
+  if (TEMAS[pre]) return pre;
+  if (!esFecha(clave)) return NOMBRES[Math.floor(azar(clave + 'tema')() * NOMBRES.length)];
+  const n = numeroDia(clave) - 1, N = NOMBRES.length, ronda = (k) => {
+    const r = azar('ronda' + k), l = [...NOMBRES];
+    for (let i = N - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+    return l;
+  };
+  const k = Math.floor(n / N), l = ronda(k);
+  if (l[0] === ronda(k - 1)[N - 1]) [l[0], l[1]] = [l[1], l[0]]; // nunca dos días seguidos iguales
+  return l[((n % N) + N) % N];
+}
+
+export function generar(semilla) {
+  const tema = temaDe(semilla.split('/')[0]), T = TEMAS[tema];
+  const r = azar(semilla), entre = (a, b) => a + (b - a) * r();
+  let pts = null;
+  while (!pts) pts = trazar(r, T);
+  const inicio = { x: 0, y: P.radio, z: 0, yaw: 0 };
+  const cajas = [{ x: 0, y: -4, z: 0, hx: 8, hy: 4, hz: 8, tipo: 'salida' }];
+  const globos = [], aros = [];
+
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    // El globo va del lado de adentro de la curva: colgarse de él te hace doblar
+    const giro = (b.giro + (pts[i + 1]?.giro ?? b.giro)) / 2, dentro = Math.max(-11, Math.min(11, giro * 20)) + entre(-2, 2);
+    globos.push({
+      x: (a.x + b.x) / 2 - cos(b.rumbo) * dentro, z: (a.z + b.z) / 2 + sin(b.rumbo) * dentro,
+      y: (a.y + b.y) / 2 + entre(21, 26),
+    });
+    if (i % 2 === 0) {
+      const ult = i === pts.length - 1;
+      aros.push({ x: b.x, y: b.y, z: b.z, r: ult ? 13.5 : 12.5, yaw: b.rumbo + (pts[i + 1]?.giro ?? 0) / 2 });
+    }
+  }
+  const ruta = pts.map(({ x, y, z }) => ({ x, y, z }));
+
+  // Ni la ruta ni el atajo directo entre aros pueden quedar tapados
+  const tramosLibres = [];
+  for (let i = 1; i < ruta.length; i++) tramosLibres.push([ruta[i - 1], ruta[i], 11]);
+  [inicio, ...aros].forEach((a, i, l) => { if (i) tramosLibres.push([l[i - 1], a, 8]); });
+  const libre = (c) => tramosLibres.every(([a, b, margen]) => {
+    for (let t = 0; t <= 1; t += 0.05) {
+      const dx = Math.max(0, Math.abs(a.x + (b.x - a.x) * t - c.x) - c.hx), dz = Math.max(0, Math.abs(a.z + (b.z - a.z) * t - c.z) - c.hz);
+      if (hypot(dx, dz) < margen) return false;
+    }
+    return true;
+  });
+  const separada = (c) => cajas.every((o) =>
+    Math.abs(o.x - c.x) > o.hx + c.hx + 3 || Math.abs(o.z - c.z) > o.hz + c.hz + 3 || Math.abs(o.y - c.y) > o.hy + c.hy + 8);
+  const tapaGlobo = (c) => globos.some((g) => Math.abs(g.x - c.x) < c.hx + 5 && Math.abs(g.z - c.z) < c.hz + 5);
+
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], m = hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / m, uz = (b.z - a.z) / m;
+    for (let d = 4; d < m; d += 16) for (const lado of [-1, 1]) for (let intento = 0; intento < 3; intento++) {
+      const hx = entre(...T.lado), hz = entre(...T.lado), t = d / m;
+      const fuera = (b.angosto ? entre(17, 21) + Math.max(0, T.lado[1] - 9) : entre(...T.calle)) + intento * 6;
+      const c = {
+        x: a.x + ux * d - uz * fuera * lado, z: a.z + uz * d + ux * fuera * lado,
+        hx, hz, hy: b.angosto ? entre(Math.max(22, T.alto[0]), Math.max(34, T.alto[1])) : entre(...T.alto), y: a.y + (b.y - a.y) * t + entre(-13, 7), tipo: 'casa',
+      };
+      if (libre(c) && separada(c) && !tapaGlobo(c)) { cajas.push(c); break; }
+    }
+    if (r() < T.terrazas) {
+      const t = entre(0.35, 0.65);
+      const c = {
+        x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t - entre(26, 31),
+        hx: entre(6, 9), hy: 5, hz: entre(6, 9), tipo: 'terraza',
+      };
+      if (separada(c)) cajas.push(c);
+    }
+  }
+  return { semilla, tema, inicio, cajas, globos, aros, ruta };
+}
+
+// Un jugador automático que prueba varias jugadas y se queda con las mejores.
+// Garantiza que el mapa se puede terminar y da un rival a quien todavía no tiene fantasma.
+const ESPERAS = [0, 0.3, 0.6, 1], DESVIOS = [-0.55, -0.22, 0, 0.22, 0.55], SUELTAS = [0.5, 0.8, 1.1, 1.4, 1.8, 2.3];
+
+function pilotear(mundo, e, en, desvio) {
+  const a = mundo.aros[e.aro], dx = a.x - e.x, dz = a.z - e.z, d = hypot(dx, dz) || 1;
+  const meta = atan2(-dx / d, -dz / d) + desvio;
+  const dif = atan2(sin(meta - en.yaw), cos(meta - en.yaw));
+  en.yaw += Math.max(-3.5 * DT, Math.min(3.5 * DT, dif));
+}
+
+export function correrBot(mundo, ancho = 3) {
+  const { aros } = mundo, hasta = [];
+  let suma = 0, antes = mundo.inicio;
+  for (const a of aros) { suma += hypot(a.x - antes.x, a.y - antes.y, a.z - antes.z); hasta.push(suma); antes = a; }
+  const nota = (e) => {
+    if (e.termino) return suma + 60 - tiempo(e) * 26;
+    const a = aros[e.aro], dx = a.x - e.x, dy = a.y - e.y, dz = a.z - e.z, d = hypot(dx, dy, dz) || 1;
+    return hasta[e.aro] - d + (e.vx * dx + e.vz * dz) / d * 0.7 + Math.min(0, e.y - a.y + 4) * 0.7 - tiempo(e) * 26;
+  };
+  const copia = (e) => ({ ...e, gancho: e.gancho && { ...e.gancho }, parciales: [...e.parciales], eventos: [] });
+  let haz = [{ e: crearEstado(mundo), yaw: 0, tramo: [], padre: null }], mejor = null, extra = 2;
+
+  for (let vuelta = 0; vuelta < 45 && haz.length && extra > 0; vuelta++) {
+    const hijos = [];
+    for (const nodo of haz) for (const espera of ESPERAS) for (const desvio of DESVIOS) {
+      const e = copia(nodo.e), tramo = [];
+      const en = { yaw: nodo.yaw, pitch: 0.12, adelante: 1, lado: 0, gancho: false, salto: false };
+      const avanzar = (seg) => {
+        for (let i = Math.round(seg / DT); i > 0 && !e.termino && !e.caidas; i--) {
+          pilotear(mundo, e, en, desvio);
+          paso(mundo, e, en);
+          if (e.tick % 4 === 0 || e.termino) tramo.push(foto(e));
+        }
+      };
+      avanzar(espera + 1.5 * DT);
+      en.gancho = true; avanzar(DT);
+      let t = 0;
+      for (const s of SUELTAS) {
+        avanzar(s - t); t = s;
+        if (e.caidas) break;
+        const f = copia(e);
+        if (!f.termino) paso(mundo, f, { ...en, gancho: false });
+        hijos.push({ e: f, yaw: en.yaw, tramo: tramo.slice(), padre: nodo, nota: nota(f) });
+        if (e.termino || !e.gancho) break;
+      }
+    }
+    hijos.sort((a, b) => b.nota - a.nota);
+    haz = [];
+    for (const h of hijos) {
+      if (h.e.termino) { if (!mejor || h.e.tick < mejor.e.tick) mejor = h; continue; }
+      if (haz.length < ancho && haz.every((o) => hypot(o.e.x - h.e.x, o.e.y - h.e.y, o.e.z - h.e.z) > 3)) haz.push(h);
+    }
+    if (mejor) extra--;
+  }
+  if (!mejor) return { termino: false, tiempo: 0, rastro: [], parciales: [] };
+  const tramos = [];
+  for (let n = mejor; n; n = n.padre) tramos.unshift(n.tramo);
+  return { termino: true, tiempo: tiempo(mejor.e), parciales: mejor.e.parciales, rastro: tramos.flat() };
+}
+
+// Una muestra del recorrido, 30 por segundo
+export const foto = (e) => [e.x, e.y, e.z, e.gancho ? [e.gancho.x, e.gancho.y, e.gancho.z] : 0]
+  .map((v) => Array.isArray(v) ? v.map((n) => +n.toFixed(1)) : +(+v).toFixed(2));
+
+// clave: una fecha o cualquier texto
+export function mapaDelDia(clave) {
+  for (let i = 0; i < 60; i++) {
+    const mundo = generar(`${clave}/${i}`);
+    const bot = correrBot(mundo);
+    if (bot.termino) return { ...mundo, fecha: clave, intento: i, bot };
+  }
+  throw new Error('No se encontró un mapa posible para ' + clave);
+}

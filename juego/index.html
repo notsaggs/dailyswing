@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Colgado: a new race every day</title>
+<meta name="description" content="Swing on a grappling hook through floating worlds. A new map every day, the same one for everyone.">
+<meta property="og:title" content="Colgado: a new race every day">
+<meta property="og:description" content="Swing on a grappling hook through floating worlds. A new map every day, the same one for everyone.">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="preload" href="fuentes/chango.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body data-estado="cargando">
+<canvas id="lienzo"></canvas>
+<div id="cargando" role="status" aria-label="Loading">
+  <p class="titulo">Colgado</p><div id="barra"><i></i></div><p id="paso"></p>
+</div>
+<div id="nombres" aria-hidden="true"></div>
+<p id="cuadros-seg" hidden></p>
+
+<div id="hud" aria-hidden="true">
+  <div id="reloj">0.00</div>
+  <div id="aros"></div>
+  <div id="aviso"></div>
+  <div id="mira"></div>
+  <div id="flecha"><svg viewBox="0 0 40 40"><path d="M20 4 36 32 20 25 4 32Z"/></svg></div>
+  <div id="carga">Dash</div>
+  <div id="velocidad"><b>0</b> km/h</div>
+  <div id="ayuda"></div>
+  <div id="noticia"></div>
+</div>
+
+<div id="botones"><button id="volver" data-es="Volver al aro">Back to ring</button><button id="pausar" data-es="Pausa">Pause</button></div>
+
+<div id="saltos"><button id="b-salto" data-es="Saltar">Jump</button><button id="b-dash">Dash</button></div>
+
+<main id="menu">
+  <h1>Colgado</h1>
+  <p class="placa"><b id="numero">1</b><span id="fecha"></span></p>
+  <p class="bajada" id="hoy"><span data-es="Hoy toca ">Today: </span><span class="tema"></span><span data-es=". Crúzalo colgándote de los globos: el mapa es el mismo para todos y cambia en ">. Swing from balloon to balloon to the finish. Everyone gets the same map, and it changes in </span><span id="falta"></span>.</p>
+  <p class="bajada" id="suelto" hidden><span data-es="Estás practicando en ">Practice map: </span><span class="tema"></span><span data-es=". Crúzalo colgándote de los globos, sin ranking.">. Swing from balloon to balloon. No leaderboard here.</span></p>
+  <p class="teclas"><b>W</b> <span data-es="avanzar">move</span><b data-es="Clic">Click</b> <span data-es="colgarte">swing</span><b data-es="Espacio">Space</b> <span data-es="salto doble">double jump</span><b>Shift</b> dash</p>
+  <label id="fila-nombre"><span data-es="Tu nombre">Your name</span> <input id="nombre" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><p id="mal-nombre" role="alert"></p>
+  <div class="fila"><button id="jugar" class="boton" data-es="Jugar">Play</button><button id="ir-vestuario" class="boton segundo" data-es="Vestuario">Locker</button><button id="ir-mirar" class="boton segundo" data-es="Mirar">Watch</button></div>
+  <p id="marca"></p>
+  <p class="enlaces"><button id="invitar" class="enlace">Invite friends</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver al mapa de hoy">Back to today's map</button></p>
+</main>
+
+<aside id="ranking" aria-label="Leaderboard" data-es-label="Ranking">
+  <h2 data-es="Ranking de hoy">Today's best</h2>
+  <ol id="puestos"></ol>
+  <p id="sin-puestos"></p>
+  <p id="conectados"></p>
+  <button id="cerrar-tabla" class="enlace" data-es="Cerrar">Close</button>
+</aside>
+
+<section id="mirando" aria-label="Watching" data-es-label="Mirando">
+  <button id="mira-antes" aria-label="Previous player" data-es-label="Jugador anterior">‹</button>
+  <p><b id="mira-nombre"></b><span id="mira-dato"></span></p>
+  <button id="mira-despues" aria-label="Next player" data-es-label="Jugador siguiente">›</button>
+  <button id="mira-salir" data-es="Salir">Exit</button>
+</section>
+
+<section id="vestuario" aria-label="Locker" data-es-label="Vestuario">
+  <h2 data-es="Vestuario">Locker</h2>
+  <div id="solapas"></div>
+  <div id="opciones"></div>
+  <div class="fila"><button id="listo" class="boton" data-es="Listo">Done</button><button id="azar" class="boton segundo" data-es="Al azar">Randomize</button></div>
+</section>
+
+<section id="pausa" aria-label="Paused" data-es-label="En pausa">
+  <h2 data-es="En pausa">Paused</h2>
+  <dl id="controles">
+    <dt>W</dt><dd data-es="Avanzar y tomar impulso">Move and build speed</dd>
+    <dt data-es="Clic">Click</dt><dd data-es="Mantener para colgarte. Suelta cuando el aro esté verde">Hold to swing. Let go when the ring turns green</dd>
+    <dt data-es="Shift o clic derecho">Shift or right click</dt><dd data-es="Dash. Se recarga con un «¡Justo!», un aro o el suelo">Dash. Recharges on a Perfect, a ring or the ground</dd>
+    <dt data-es="Espacio">Space</dt><dd data-es="Saltar, también una vez en el aire">Jump, and once more in the air</dd>
+    <dt data-es="Ratón">Mouse</dt><dd data-es="Mirar. Con W, doblas hacia donde miras">Look. Holding W turns you that way</dd>
+    <dt data-es="A y D">A and D</dt><dd data-es="Inclinarte a los lados">Lean sideways</dd>
+    <dt>S</dt><dd data-es="Frenar">Brake</dd>
+    <dt>Q</dt><dd data-es="Volver al último aro">Back to the last ring</dd>
+    <dt>R</dt><dd data-es="Empezar de nuevo">Restart</dd>
+  </dl>
+  <label id="fila-sens"><span data-es="Sensibilidad del ratón">Mouse sensitivity</span> <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
+  <label class="ajuste"><span data-es="Volumen del viento">Wind volume</span> <input id="viento" type="range" min="0" max="1" step="0.05"></label>
+  <div class="par"><label class="ajuste"><span data-es="Gráficos">Graphics</span> <select id="graficos"><option value="auto" data-es="Automático">Auto</option><option value="2" data-es="Alto">High</option><option value="1" data-es="Medio">Medium</option><option value="0" data-es="Bajo">Low</option></select></label>
+  <label class="ajuste"><input id="efectos" type="checkbox"> <span data-es="Efectos de velocidad">Speed effects</span></label>
+  <label class="ajuste"><input id="ver-fps" type="checkbox"> <span data-es="Ver FPS">Show FPS</span></label></div>
+  <button id="seguir" class="boton" data-es="Seguir">Resume</button>
+  <p class="enlaces"><button id="reiniciar" class="enlace" data-es="Empezar de nuevo">Restart</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
+</section>
+
+<section id="final" aria-label="Result" data-es-label="Resultado">
+  <h2 id="titulo-final"></h2>
+  <p id="tiempo-final"></p>
+  <p id="cuadros"></p>
+  <p id="puesto" role="status"></p>
+  <p id="detalle"></p>
+  <button id="otra" class="boton" data-es="Correr otra vez">Race again</button>
+  <p class="enlaces"><button id="copiar" class="enlace">Copy result</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
+</section>
+
+<div id="arriba"><a href="https://ko-fi.com/notsag" target="_blank" rel="noopener" data-es="Apoyar">Support</a><a href="https://github.com/notsagxyz" target="_blank" rel="noopener">GitHub</a><button id="idioma"></button><button id="sonido" aria-pressed="true">Sound: on</button></div>
+<p id="error" role="alert"></p>
+<script type="module" src="src/main.js" onerror="document.getElementById('paso').textContent = 'The game could not load. Check your connection and reload the page.'"></script>
+</body>
+</html>

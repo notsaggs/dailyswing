@@ -1,0 +1,54 @@
+// Sonidos sintetizados: no hay archivos de audio.
+let ctx, salida, viento, tono, activo = true;
+try { activo = localStorage.getItem('colgado:sonido') !== 'no'; } catch {}
+
+export const estaActivo = () => activo;
+export function alternar() {
+  activo = !activo;
+  try { localStorage.setItem('colgado:sonido', activo ? 'si' : 'no'); } catch {}
+  if (salida) salida.gain.setTargetAtTime(activo ? 0.55 : 0, ctx.currentTime, 0.03);
+  return activo;
+}
+export function despertar() {
+  if (ctx) { ctx.resume(); return; }
+  const A = window.AudioContext || window.webkitAudioContext;
+  if (!A) return;
+  ctx = new A(); salida = ctx.createGain(); salida.gain.value = activo ? 0.55 : 0; salida.connect(ctx.destination);
+  const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ctx.createBufferSource(); s.buffer = b; s.loop = true;
+  tono = ctx.createBiquadFilter(); tono.type = 'lowpass'; tono.Q.value = 0.3; tono.frequency.value = 220;
+  viento = ctx.createGain(); viento.gain.value = 0;
+  s.connect(tono).connect(viento).connect(salida); s.start();
+}
+// El viento acompaña solo cuando vas muy rápido, y suave. nivelViento lo ajusta el jugador (0 a 1)
+let nivelViento = 0.5;
+try { const g = localStorage.getItem('colgado:viento'); if (g !== null && g >= 0 && g <= 1) nivelViento = Number(g); } catch {}
+export const volumenViento = () => nivelViento;
+export function ponerViento(n) { nivelViento = n; try { localStorage.setItem('colgado:viento', n); } catch {} }
+export function soplar(v) {
+  if (!ctx) return;
+  const k = Math.max(0, Math.min(1, (v - 45) / 10)); // la velocidad normal ronda los 45 m/s: suena solo en los picos
+  viento.gain.setTargetAtTime(k * k * 0.09 * nivelViento, ctx.currentTime, v ? 0.25 : 0.08);
+  tono.frequency.setTargetAtTime(220 + k * 380, ctx.currentTime, 0.25);
+}
+function nota(f0, f1, dur, vol, tipo = 'triangle', demora = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + demora, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = tipo; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(salida); o.start(t); o.stop(t + dur + 0.02);
+}
+const ESCALA = [392, 440, 523, 587, 659, 784, 880];
+export const tocar = {
+  engancha() { nota(900, 240, 0.09, 0.3, 'square'); nota(180, 260, 0.2, 0.3); },
+  nada() { nota(190, 120, 0.09, 0.16); },
+  suelta() { nota(300, 480, 0.12, 0.13, 'sine'); },
+  justo() { nota(480, 1150, 0.2, 0.3, 'sine'); nota(720, 1700, 0.24, 0.13, 'sine', 0.03); },
+  dash() { nota(260, 1300, 0.16, 0.3, 'sawtooth'); nota(900, 200, 0.28, 0.2, 'sine', 0.05); },
+  salta() { nota(210, 400, 0.13, 0.2); },
+  golpe() { nota(130, 45, 0.18, 0.5); },
+  caida() { nota(420, 70, 0.5, 0.28); },
+  aro(i) { const f = ESCALA[i % 7]; nota(f, f, 0.4, 0.28); nota(f * 1.5, f * 1.5, 0.5, 0.16, 'sine', 0.06); },
+  meta() { [523, 659, 784, 1047].forEach((f, i) => nota(f, f, 0.8, 0.24, 'triangle', i * 0.09)); },
+};

@@ -1,0 +1,60 @@
+# Colgado
+
+A daily grappling-hook race that runs in the browser. Everyone gets the same map, and it changes every day at 00:00 UTC.
+
+![Swinging through a ring in the floating town](docs/town.jpg)
+
+| Night city | Jungle ruins |
+| --- | --- |
+| ![Night city](docs/night.jpg) | ![Jungle ruins](docs/jungle.jpg) |
+
+## Features
+
+- **Swing for speed.** A well-timed release gains more than holding forward or spamming the dash.
+- **A new map every day.** Five themes: floating town, snow village, red canyon, night city and jungle ruins.
+- **Live races.** See other players run the same map, or open a private room with friends.
+- **Daily leaderboard.** The server replays the inputs of every race before accepting its time.
+- **Spectate.** Watch whoever is racing now, or the replays of today's top ten.
+- **Your own character.** Face, hair, outfit and extras.
+- English and Spanish, desktop and mobile.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W | Move and build speed |
+| Click (hold) | Swing |
+| Space | Jump, and once more in the air |
+| Shift or right click | Dash |
+| Mouse | Look |
+| A / D / S | Lean, brake |
+| Q / R | Back to the last ring, restart |
+
+## Run it locally
+
+Needs [Node.js](https://nodejs.org) 22 or newer.
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio`, `nieve`, `desierto`, `noche`, `selva`).
+
+`npm test` checks the math, the mouse filter and that upcoming maps can be finished.
+
+## How it works
+
+- `juego/` is the whole game: plain JavaScript modules and [Three.js](https://threejs.org), with no build step.
+- `servidor/worker.js` is the online part: a Cloudflare Worker with one Durable Object for rooms and the leaderboard.
+- The simulation runs at a fixed 120 Hz with its own math functions, so a race replays identically in every browser and on the server.
+
+To host your own copy, run `npx wrangler login` and then `npx wrangler deploy`. File-by-file notes, in Spanish, are in [LEEME.md](LEEME.md).
+
+## Support
+
+If you enjoy it, you can [support me on Ko-fi](https://ko-fi.com/notsag).
+
+## License
+
+[MIT](LICENSE). Three.js (MIT) and the Chango and Sofia Sans fonts (OFL) keep their own licenses, included next to their files.

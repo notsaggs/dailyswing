@@ -1,0 +1,10 @@
+{
+  // Publicar: npx wrangler deploy
+  "name": "colgado",
+  "main": "servidor/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./juego", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "MUNDO", "class_name": "Mundo" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mundo"] }]
+}

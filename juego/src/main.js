@@ -1,0 +1,429 @@
+import * as THREE from 'three';
+import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
+import { mapaDelDia, fechaHoy, numeroDia, foto, esFecha, temaDe } from './mapa.js';
+import { TEMAS, NOMBRES } from './temas.js';
+import { crearEscena } from './barrio.js';
+import { crearPersonaje } from './personaje.js';
+import { crearVestuario } from './vestuario.js';
+import { crearRed } from './red.js';
+import { crearFiltro } from './raton.js';
+import { crearRivales } from './rivales.js';
+import { crearGrabadora, fino } from './repeticion.js';
+import { limpiarNombre } from './nombre.js';
+import { T, idioma, segundos, traducirPagina, cambiarIdioma } from './idioma.js';
+import * as sonido from './sonido.js';
+
+const $ = (id) => document.getElementById(id);
+const seg = segundos; traducirPagina();
+const tactil = matchMedia('(pointer: coarse)').matches;
+const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let conEfectos = !quieto;
+try { const g = localStorage.getItem('colgado:efectos'); if (g) conEfectos = g === 'si'; } catch {}
+if (/[?&]fps\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('fps'); history.replaceState(null, '', u); } // enlaces viejos
+const consulta = new URLSearchParams(location.search), pedido = consulta.get('mapa') || consulta.get('dia');
+const fecha = /^[\w-]{1,40}$/.test(pedido || '') ? pedido : fechaHoy();
+const CLAVE = 'colgado:v6:' + fecha, diario = esFecha(fecha), clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
+
+// Pantalla de carga: cada paso espera a que se dibuje, porque el cálculo que sigue ocupa todo el navegador
+const respiro = () => new Promise((ok) => { setTimeout(ok, 90); requestAnimationFrame(() => requestAnimationFrame(ok)); });
+const avance = (k) => { $('barra').firstElementChild.style.transform = `scaleX(${k})`; return respiro(); };
+await avance(0.45);
+const mundo = mapaDelDia(fecha);
+let vista; await avance(0.65);
+try { vista = crearEscena(mundo, $('lienzo')); } catch (err) {
+  $('error').textContent = T('This game needs 3D graphics (WebGL 2). Turn on hardware acceleration or try another browser.|El juego necesita gráficos 3D (WebGL 2). Activa la aceleración por hardware o prueba con otro navegador.');
+  throw err;
+}
+const { esc, cam, render } = vista; await avance(0.85);
+await document.fonts.load('150px Chango', '0123456789').catch(() => {}); // el número de la camiseta usa esta letra
+const yo = crearPersonaje(esc);
+const fBot = crearPersonaje(esc, { fantasma: '#4fa8ff' });
+const fMio = crearPersonaje(esc, { fantasma: '#ffffff' });
+const vestir = (a) => { yo.vestir(a); fMio.vestir(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
+const rivales = crearRivales(esc, cam, $('nombres')); let rival = null; // el fantasma a seguir: quien está arriba en el ranking, o el bot
+
+let marca = null;
+try { marca = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
+
+let grabadora, estado = 'cargando', e = crearEstado(mundo), yaw = 0, pitch = 0.1, acum = 0, rastro = [], caidasPorTramo = [], tDemo = 0, tFin = 0, ultimo = 0, reloj = 0;
+const previo = new THREE.Vector3(), pos = new THREE.Vector3(), vel = new THREE.Vector3(), objetivo = new THREE.Vector3(), aux = new THREE.Vector3();
+const foco = new THREE.Vector3();
+const tecla = {}; let apretando = false, toque = false, volver = false, pideDash = false, pideSalto = false, usoDash = false, sens = 1, dedos = new Map();
+
+document.body.classList.toggle('tactil', tactil);
+function cambiar(s) { estado = s; document.body.dataset.estado = s; }
+
+// Interfaz
+$('numero').textContent = diario ? numeroDia(fecha) : T('Random|Al azar');
+$('fecha').textContent = diario ? new Date(fecha + 'T00:00:00Z').toLocaleDateString(idioma, { day: 'numeric', month: 'long', timeZone: 'UTC' }) : tema;
+$('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document.querySelectorAll('.tema')) x.textContent = tema;
+$('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); $('volver-hoy').hidden = fecha === fechaHoy();
+$('aros').innerHTML = mundo.aros.map(() => '<i></i>').join('');
+function pintarMenu() {
+  if (!pedido && estado === 'menu' && fechaHoy() !== fecha) return location.reload(); // empezó otro día
+  const m = Math.ceil((864e5 - Date.now() % 864e5) / 6e4);
+  $('falta').textContent = `${Math.floor(m / 60)} h ${m % 60} min`;
+  $('marca').textContent = marca ? `${T('Your best today|Tu mejor tiempo hoy')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
+}
+pintarMenu(); setInterval(pintarMenu, 2e4);
+let tAviso;
+
+// ---------- En línea ----------
+let tabla = null, enviando = false;
+const red = crearRed(fecha, (o) => {
+  if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; red.pedir('ranking'); if (diario) red.pedir('rival'); }
+  else if (o.t === 'entra') rivales.entra(o); else if (o.t === 'sale') rivales.sale(o.n);
+  else if (o.t === 'm') rivales.mover(o.n, o.e, o.q);
+  else if (o.t === 'corte') { rivales.vaciar(); if (enviando) $('puesto').textContent = T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva'); }
+  else if (o.t === 'ranking') tabla = o;
+  else if (o.t === 'ver') llegoRepeticion(o);
+  else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival) fBot.vestir(o.aspecto); }
+  else if (o.t === 'puesto') { enviando = false; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; $('copiar').dataset.texto = $('copiar').dataset.base + `\n${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n${location.origin}`; red.pedir('ranking'); red.pedir('rival'); }
+  else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s map counts for the leaderboard|Solo el mapa de hoy suma al ranking') : T('This race could not be verified|No se pudo validar esta carrera'); }
+  else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') red.pedir('ranking'); }
+  if (['sala', 'entra', 'sale', 'corte', 'ranking'].includes(o.t)) pintarRanking();
+});
+let tNoticia; const noticia = (t) => { clearTimeout(tNoticia); $('noticia').textContent = t; tNoticia = setTimeout(() => ($('noticia').textContent = ''), 4000); };
+function pintarRanking() {
+  const lista = $('puestos'), hay = red.lista() && diario && tabla?.mapa === fecha; lista.textContent = '';
+  const fila = (n, nombre, tics, yo) => { const li = document.createElement('li'); if (yo) li.className = 'yo'; for (const t of [n, nombre, seg(tics / 120)]) li.appendChild(document.createElement('span')).textContent = t; lista.append(li); };
+  if (hay) { tabla.top.forEach(([n, t], i) => fila(i + 1, n, t, i + 1 === tabla.puesto)); if (tabla.puesto > 10) fila(tabla.puesto, red.nombre(), tabla.tics, true); }
+  $('sin-puestos').textContent = !red.lista() ? T('Offline. You can still play: your time will be sent when you reconnect.|Sin conexión. Puedes jugar igual: tu tiempo se envía cuando vuelva.') : !diario ? T('Random maps are for practice and have no leaderboard.|Los mapas al azar son para practicar y no tienen ranking.') : hay && !tabla.top.length ? T('Nobody has finished yet. The first time could be yours.|Todavía no llegó nadie. La primera marca puede ser tuya.') : '';
+  const aqui = rivales.cuantos() + 1; $('conectados').textContent = !red.lista() ? '' : red.sala() ? `${T('Friends room|Sala de amigos')}: ${aqui} ${aqui === 1 ? T('player|jugador') : T('players|jugadores')}` : tabla ? `${tabla.conectados} ${T('online|en línea')}` : '';
+  $('invitar').textContent = red.sala() ? T('Copy room link|Copiar enlace de la sala') : T('Invite friends|Invitar amigos');
+}
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch {}
+  const a = document.createElement('textarea'); a.value = texto; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok; // sin https no hay portapapeles moderno
+}
+$('invitar').onclick = async () => {
+  const u = new URL(location.href); u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', u);
+  const ok = await copiar(u.href); $('invitar').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address from your browser|Copia la dirección del navegador'); setTimeout(pintarRanking, 2200);
+};
+$('nombre').value = red.nombre();
+function guardarNombre() { const bien = red.llamarse($('nombre').value); $('mal-nombre').textContent = bien || !limpiarNombre($('nombre').value) ? '' : T('That name is not allowed|Ese nombre no se puede usar'); $('nombre').value = red.nombre(); }
+$('nombre').onchange = guardarNombre; $('nombre').onkeydown = (ev) => { if (ev.key === 'Enter') { guardarNombre(); $('nombre').blur(); $('jugar').focus(); } };
+$('otro-mapa').onclick = () => { const l = NOMBRES.filter((n) => n !== clima), u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.set('mapa', `${l[Math.floor(Math.random() * l.length)]}-${Math.random().toString(36).slice(2, 7)}`); location.href = u; };
+$('volver-hoy').onclick = () => { const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); location.href = u; };
+const verTabla = (s) => { document.body.classList.toggle('con-tabla', s); (s ? $('cerrar-tabla') : $('ver-tabla')).focus(); };
+$('ver-tabla').onclick = () => verTabla(true); $('cerrar-tabla').onclick = () => verTabla(false);
+setInterval(() => { if (estado === 'menu' || estado === 'final') red.pedir('ranking'); }, 45e3);
+
+function avisar(txt, clase = '') { const a = $('aviso'); clearTimeout(tAviso); a.className = ''; void a.offsetWidth; a.textContent = txt; a.className = 'ver ' + clase; tAviso = setTimeout(() => (a.className = ''), 950); }
+function ayudar() {
+  let t = '';
+  const novato = !marca;
+  if (!e.empezo) t = tactil ? T('Hold a finger on the right side to swing|Mantén el dedo a la derecha para engancharte') : T('Hold W to move and click to swing|Mantén W para avanzar y clic para colgarte');
+  else if (novato && e.aro < 3 && e.tick > 60) {
+    if (e.gancho && e.tGancho > 0.6 && e.vy > 0) t = tactil ? T('Lift your finger when the ring turns green|Levanta el dedo cuando el aro esté verde') : T('Let go when the ring turns green|Suelta el clic cuando el aro esté verde');
+    else if (!e.gancho) t = T('Look at the ring and hook again|Mira al aro y vuelve a engancharte');
+  } else if (novato && !usoDash && e.aro < 6) t = tactil ? T('Dash button: burst where you look|Botón Dash: impulso hacia donde miras') : T('Shift or right click: dash where you look|Shift o clic derecho: dash hacia donde miras');
+  if ($('ayuda').textContent !== t) $('ayuda').textContent = t;
+}
+
+function empezar() {
+  grabadora = crearGrabadora(); document.body.classList.remove('con-tabla');
+  e = crearEstado(mundo); yaw = 0; pitch = 0.1; acum = 0; caidasPorTramo = [];
+  rastro = [foto(e)]; previo.set(e.x, e.y, e.z); pos.copy(previo); yo.reset(pos); yo.ver(true);
+  apretando = toque = volver = pideDash = pideSalto = false; dedos.clear(); foco.copy(pos); inclina = 0; vAntes = 0; tiron = 0; vista.cortar();
+  [...$('aros').children].forEach((x) => (x.className = '')); $('reloj').textContent = seg(0);
+  cambiar('jugando'); capturar();
+}
+function irAlMenu() {
+  document.exitPointerLock?.(); sonido.soplar(0); e = crearEstado(mundo); golpeFov = 0; destello = 0;
+  cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(mundo.inicio); vista.cortar(); pintarMenu(); red.pedir('ranking'); $('jugar').focus();
+}
+
+// ---------- Mirar carreras ----------
+// Primero quienes corren ahora, después las repeticiones de los diez primeros; si no hay nadie, el bot
+let visto = null;
+const claveDe = (o) => (o.n ? 'v' + o.n : o.puesto ? 'p' + o.puesto : 'bot');
+function carrerasParaVer() {
+  const l = rivales.corriendo().map((j) => ({ n: j.n, nombre: j.nombre }));
+  if (red.lista() && diario && tabla?.mapa === fecha) tabla.top.forEach(([nombre, tics], i) => l.push({ puesto: i + 1, nombre, tics }));
+  return l.length ? l : [{ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }];
+}
+function verCarrera(o) {
+  visto = { ...o, t: 0, hechos: 0, sin: 0, nuevo: true }; yo.ver(false);
+  $('mira-nombre').textContent = o.nombre; $('mira-dato').textContent = '';
+  if (o.puesto) red.pedir('ver', { puesto: o.puesto }); else if (o.rastro) yo.vestir(vestuario.aspecto());
+}
+function llegoRepeticion(o) {
+  if (estado !== 'mirar' || visto.puesto !== o.puesto || visto.rastro) return;
+  if (!o.rastro) return pasarCarrera(1);
+  Object.assign(visto, { rastro: o.rastro, nombre: o.nombre, tics: o.tics, nuevo: true, sin: 0 }); $('mira-nombre').textContent = o.nombre; yo.vestir(o.aspecto);
+}
+function pasarCarrera(d) {
+  const l = carrerasParaVer(), i = l.findIndex((o) => claveDe(o) === claveDe(visto));
+  verCarrera(l[i < 0 ? 0 : (i + d + l.length) % l.length]);
+}
+function irAMirar() { sonido.despertar(); document.body.classList.remove('con-tabla'); fBot.ver(false); fMio.ver(false); cambiar('mirar'); verCarrera(carrerasParaVer()[0]); $('mira-despues').focus(); }
+function dejarDeMirar() { yo.vestir(vestuario.aspecto()); visto = null; irAlMenu(); $('ir-mirar').focus(); }
+$('ir-mirar').onclick = irAMirar; $('mira-salir').onclick = dejarDeMirar; $('mira-antes').onclick = () => pasarCarrera(-1); $('mira-despues').onclick = () => pasarCarrera(1);
+function mirarCuadro(dt) {
+  const j = visto.n && rivales.uno(visto.n); let gancho = null, hay = false;
+  if (visto.n && j?.hay) { pos.copy(j.p); vel.copy(j.v); gancho = j.g; hay = true; }
+  else if (visto.rastro) {
+    visto.t += dt; if (visto.t > visto.tics * DT + 1.2) { visto.t = 0; visto.nuevo = true; }
+    const m = leerRastro(visto.rastro, visto.t); pos.copy(m.p); vel.copy(m.v); if (m.fin) vel.set(0, 0, 0); gancho = m.g; hay = true;
+  }
+  if (!hay) { // terminó, se fue o la repetición no llega: espera un poco y pasa a otra
+    visto.sin += dt; vel.set(0, 0, 0); if (visto.n && !j || visto.sin > 3.5) { if (visto.puesto) verCarrera({ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }); else pasarCarrera(1); } return;
+  }
+  visto.sin = 0; const h = Math.hypot(vel.x, vel.z);
+  // Qué aro le toca: avanza al pasar cerca, y si empezaste a mirar por la mitad busca el más próximo
+  const lejos = (a) => Math.hypot(a.x - pos.x, a.y - pos.y, a.z - pos.z);
+  if (visto.nuevo || Math.hypot(pos.x - mundo.inicio.x, pos.z - mundo.inicio.z) < 25) { const d = mundo.aros.map(lejos); visto.hechos = Math.hypot(pos.x - mundo.inicio.x, pos.z - mundo.inicio.z) < 60 ? 0 : d.indexOf(Math.min(...d)); }
+  const a = mundo.aros[visto.hechos]; if (a && lejos(a) < a.r + 3) visto.hechos++;
+  const s = mundo.aros[visto.hechos], meta = h > 3 || !s ? (h > 3 ? Math.atan2(-vel.x, -vel.z) : yaw) : Math.atan2(-(s.x - pos.x), -(s.z - pos.z));
+  if (visto.nuevo) { visto.nuevo = false; yaw = meta; foco.copy(pos); inclina = 0; yo.reset(pos); vista.cortar(); }
+  yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2.6);
+  yo.ver(!visto.n); if (!visto.n) yo.poner(pos, vel, gancho, h < 1, dt, reloj, { cam: cam.position });
+  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.nombre, pos);
+  const que = visto.n ? T('Live|En vivo') : visto.puesto ? `${T('Rank|Puesto')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
+  if ($('mira-dato').textContent !== dato) $('mira-dato').textContent = dato;
+}
+// Vestuario: el personaje posa en la terraza de salida, y arrastrando se lo gira
+let giroV = 0, metaV = 0, arrastre = null;
+function abrirVestuario() { cambiar('vestuario'); sonido.despertar(); giroV = 2.4; metaV = 0.35; e = crearEstado(mundo); pos.set(e.x, e.y, e.z); yo.reset(pos); yo.ver(true); fBot.ver(false); fMio.ver(false); vista.cortar(); vestuario.abrir(); $('listo').focus(); }
+function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); }
+$('lienzo').addEventListener('pointerdown', (ev) => { if (estado === 'vestuario') { arrastre = ev.clientX; $('lienzo').setPointerCapture(ev.pointerId); } });
+$('lienzo').addEventListener('pointermove', (ev) => { if (arrastre !== null) { metaV += (ev.clientX - arrastre) * 0.012; arrastre = ev.clientX; } });
+for (const n of ['pointerup', 'pointercancel']) $('lienzo').addEventListener(n, () => (arrastre = null));
+function posar(dt) {
+  giroV += (metaV - giroV) * (1 - Math.exp(-dt * 9)); vel.set(0, 0, 0); yo.mirar(giroV); yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position });
+  const alto = innerHeight > innerWidth, d = alto ? 6.6 : 5.2;
+  cam.position.set(pos.x, pos.y + 0.75, pos.z - d); cam.lookAt(pos.x, pos.y + 0.28, pos.z); cam.fov = 34;
+  cam.setViewOffset(innerWidth, innerHeight, alto ? 0 : -innerWidth * 0.19, alto ? innerHeight * 0.29 : 0, innerWidth, innerHeight); cam.updateMatrixWorld();
+}
+function capturar() {
+  sonido.despertar();
+  if (tactil || document.pointerLockElement) return;
+  // Movimiento directo del ratón, sin la aceleración del sistema; si el navegador no puede, el común
+  const comun = () => { try { $('lienzo').requestPointerLock()?.catch?.(() => {}); } catch {} };
+  try { $('lienzo').requestPointerLock({ unadjustedMovement: true })?.catch?.((err) => { if (err.name === 'NotSupportedError') comun(); }); } catch { comun(); }
+}
+function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
+function terminar() {
+  const t = tiempo(e), antes = marca, bot = mundo.bot, record = !antes || t < antes.tiempo;
+  if (record) { marca = { tiempo: t, parciales: [...e.parciales], rastro }; try { localStorage.setItem(CLAVE, JSON.stringify(marca)); } catch {} }
+  const cuadros = e.parciales.map((p, i) => {
+    if (caidasPorTramo[i]) return 'caida';
+    const k = (p - (e.parciales[i - 1] || 0)) / (bot.parciales[i] - (bot.parciales[i - 1] || 0));
+    return k < 1.5 ? 'rapido' : k < 2.3 ? 'medio' : 'lento';
+  });
+  $('titulo-final').textContent = t < bot.tiempo ? T('You beat the bot|Le ganaste al bot') : record && antes ? T('New personal best|Tu nuevo récord') : T('Finished|Llegaste');
+  $('tiempo-final').textContent = seg(t) + ' s';
+  $('cuadros').innerHTML = cuadros.map((c) => `<i class="${c}"></i>`).join('');
+  const dif = antes ? (record ? `${seg(antes.tiempo - t)} s ${T('faster than your previous best|mejor que tu marca anterior')}` : idioma === 'es' ? `A ${seg(t - antes.tiempo)} s de tu mejor marca` : `${seg(t - antes.tiempo)} s off your best`) : T('Your first time today|Tu primera marca de hoy');
+  $('detalle').textContent = `${dif}\n${T('Bot|El bot hizo')} ${seg(bot.tiempo)} s`;
+  enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
+  $('copiar').textContent = T('Copy result|Copiar resultado');
+  const emoji = { rapido: '🟩', medio: '🟨', lento: '🟧', caida: '🟥' };
+  $('copiar').dataset.base = $('copiar').dataset.texto = `Colgado ${diario ? numeroDia(fecha) : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
+  if (enviando) red.carrera(e.tick, grabadora.texto());
+  tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0);
+  setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); $('otra').focus(); pintarMenu(); } }, 900);
+}
+
+document.addEventListener('pointerlockerror', () => { if (estado === 'jugando') avisar(T('Click to look around|Haz clic para mover la vista')); });
+for (const [id, f] of [['b-dash', () => (pideDash = true)], ['b-salto', () => (pideSalto = true)]]) $(id).addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (estado === 'jugando') f(); });
+try { sens = Number(localStorage.getItem('colgado:sens')) || 1; } catch {}
+$('sens').value = sens;
+$('efectos').checked = conEfectos;
+let pideGraficos = 'auto'; try { pideGraficos = localStorage.getItem('colgado:graficos') || 'auto'; } catch {}
+$('graficos').value = pideGraficos; vista.graficos(pideGraficos);
+$('graficos').onchange = () => { const g = $('graficos').value; vista.graficos(g); vista.cortar(); try { localStorage.setItem('colgado:graficos', g); } catch {} };
+$('efectos').onchange = () => { conEfectos = $('efectos').checked; try { localStorage.setItem('colgado:efectos', conEfectos ? 'si' : 'no'); } catch {} };
+$('sens').oninput = () => { sens = Number($('sens').value); try { localStorage.setItem('colgado:sens', sens); } catch {} };
+$('volver').onclick = () => { if (e.empezo) volver = true; }; $('pausar').onclick = pausar;
+$('jugar').onclick = empezar; $('ir-vestuario').onclick = abrirVestuario; $('listo').onclick = cerrarVestuario; $('otra').onclick = empezar; $('reiniciar').onclick = empezar; for (const b of document.querySelectorAll('.al-menu')) b.onclick = irAlMenu;
+$('seguir').onclick = () => { cambiar('jugando'); capturar(); };
+$('copiar').onclick = async () => { $('copiar').textContent = await copiar($('copiar').dataset.texto) ? T('Result copied|Resultado copiado') : T('Could not copy|No se pudo copiar'); };
+$('viento').value = sonido.volumenViento(); $('viento').oninput = () => sonido.ponerViento(Number($('viento').value));
+$('idioma').textContent = idioma === 'es' ? 'English' : 'Español'; $('idioma').lang = idioma === 'es' ? 'en' : 'es'; $('idioma').onclick = cambiarIdioma;
+const pintarSonido = (s) => { $('sonido').textContent = T('Sound|Sonido') + ': ' + (s ? T('on|sí') : T('off|no')); $('sonido').setAttribute('aria-pressed', s); };
+$('sonido').onclick = () => pintarSonido(sonido.alternar()); pintarSonido(sonido.estaActivo());
+
+// Controles
+const girar = (dx, dy, k) => { yaw -= dx * k; pitch = Math.max(-1.1, Math.min(1.25, pitch - dy * k)); };
+addEventListener('keydown', (ev) => {
+  if (estado === 'vestuario' && ev.code === 'Escape') cerrarVestuario();
+  if (estado === 'mirar') { if (ev.code === 'Escape') dejarDeMirar(); else if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') pasarCarrera(-1); else if (ev.code === 'ArrowRight' || ev.code === 'KeyD') pasarCarrera(1); }
+  if (estado !== 'jugando') return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault();
+  if (ev.repeat) return;
+  tecla[ev.code] = true;
+  if (ev.code === 'Space') pideSalto = true;
+  if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') pideDash = true;
+  if (ev.code === 'KeyR' && !e.termino) empezar();
+  if (ev.code === 'KeyQ' && e.empezo) volver = true;
+  if (ev.code === 'KeyM') { pintarSonido(sonido.alternar()); }
+  if (ev.code === 'Escape' && !document.pointerLockElement) pausar();
+});
+addEventListener('keyup', (ev) => { tecla[ev.code] = false; });
+const lienzo = $('lienzo');
+lienzo.addEventListener('mousedown', (ev) => { if (estado === 'jugando' && ev.button === 2 && !tactil) pideDash = true; if (estado === 'jugando' && ev.button === 0 && !tactil) { apretando = toque = true; if (!document.pointerLockElement) capturar(); } });
+addEventListener('mouseup', (ev) => { if (ev.button === 0) apretando = false; });
+const filtro = crearFiltro((dx, dy) => girar(dx, dy, 0.0023 * sens));
+addEventListener('mousemove', (ev) => { if (estado === 'jugando' && !tactil) filtro.mover(ev.movementX, ev.movementY, ev.timeStamp); });
+document.addEventListener('pointerlockchange', (ev) => { filtro.reiniciar(ev.timeStamp); if (!document.pointerLockElement) pausar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
+addEventListener('contextmenu', (ev) => ev.preventDefault());
+// Táctil: el dedo de la derecha engancha, cualquier dedo que se arrastra gira la vista
+lienzo.addEventListener('touchstart', (ev) => { ev.preventDefault(); for (const t of ev.changedTouches) { const engancha = t.clientX > innerWidth * 0.42; dedos.set(t.identifier, { x: t.clientX, y: t.clientY, engancha }); if (engancha && estado === 'jugando') toque = true; } }, { passive: false });
+lienzo.addEventListener('touchmove', (ev) => { ev.preventDefault(); if (estado !== 'jugando') return; for (const t of ev.changedTouches) { const d = dedos.get(t.identifier); if (d) { girar(t.clientX - d.x, t.clientY - d.y, 0.0052); d.x = t.clientX; d.y = t.clientY; } } }, { passive: false });
+for (const n of ['touchend', 'touchcancel']) lienzo.addEventListener(n, (ev) => { for (const t of ev.changedTouches) dedos.delete(t.identifier); });
+
+const entrada = { yaw: 0, pitch: 0, adelante: 0, lado: 0, gancho: false, salto: false, dash: false, volver: false };
+function leer() {
+  entrada.yaw = yaw; entrada.pitch = pitch;
+  entrada.gancho = apretando || toque || [...dedos.values()].some((d) => d.engancha);
+  entrada.volver = volver; volver = false;
+  entrada.salto = pideSalto || !!tecla.Space; entrada.dash = pideDash; pideSalto = pideDash = false;
+  const w = tecla.KeyW || tecla.ArrowUp, s = tecla.KeyS || tecla.ArrowDown;
+  entrada.adelante = (w ? 1 : 0) - (s ? 1 : 0) || (tactil && e.empezo && !s ? 1 : 0); // en el celular no hay W: avanza solo
+  entrada.lado = (tecla.KeyD || tecla.ArrowRight ? 1 : 0) - (tecla.KeyA || tecla.ArrowLeft ? 1 : 0);
+}
+
+function sucesos() {
+  for (const ev of e.eventos) {
+    if (ev === 'aro' || ev === 'meta') {
+      destello = 1; golpeFov = Math.max(golpeFov, 0.4); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 44, '#ffb53d', 16);
+      const i = e.aro - 1; $('aros').children[i].className = 'hecho';
+      if (ev === 'meta') { sonido.tocar.meta(); $('reloj').textContent = seg(tiempo(e)); continue; }
+      sonido.tocar.aro(i);
+      if (!marca) { avisar(`${T('Ring|Aro')} ${i + 1} ${T('of|de')} ${mundo.aros.length}`, 'bien'); continue; }
+      const d = e.parciales[i] - marca.parciales[i];
+      avisar((d < 0 ? '−' : '+') + seg(Math.abs(d)), d < 0 ? 'bien' : 'mal');
+    } else if (ev === 'caida') { caidasPorTramo[e.aro] = true; sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
+      const s = mundo.aros[e.aro]; yaw = Math.atan2(-(s.x - e.x), -(s.z - e.z)); pitch = 0.1;
+    } else if (ev === 'dash') { usoDash = true; golpeFov = 1; sonido.tocar.dash(); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffd27a', 9); }
+    else if (ev === 'justo') { sonido.tocar.justo(); golpeFov = Math.max(golpeFov, 0.65); yo.voltear(); aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 18, '#ffe9b0', 7); avisar(e.racha > 1 ? `${T('Perfect!|¡Justo!')} x${e.racha}` : T('Perfect!|¡Justo!'), 'justo'); }
+    else sonido.tocar[ev]?.();
+  }
+}
+
+// Lee una carrera grabada en el instante t
+const A = new THREE.Vector3(), B = new THREE.Vector3(), V = new THREE.Vector3(), H = new THREE.Vector3();
+function leerRastro(r, t) {
+  const k = Math.min(t * 30, r.length - 1.001), i = Math.max(0, Math.floor(k)), a = r[i], b = r[i + 1] || a;
+  A.set(a[0], a[1], a[2]); B.set(b[0], b[1], b[2]); V.copy(B).sub(A).multiplyScalar(30);
+  if (V.length() > 80) V.set(0, 0, 0); else A.lerp(B, k - i);
+  return { p: A, v: V, g: a[3] ? H.fromArray(a[3]) : null, fin: t * 30 >= r.length - 1 };
+}
+function fantasma(f, r, t, dt) {
+  if (!r?.length) return f.ver(false);
+  const m = leerRastro(r, t), d = m.p.distanceTo(cam.position);
+  const ve = !m.fin && d > 5 && (t > 0.1 || f === fBot); f.ver(ve); if (ve && f === fBot) rivales.rotular('fantasma', rival ? rival.nombre : 'Bot', m.p, 'fantasma');
+  f.poner(m.p, m.v, m.g, false, dt, reloj);
+}
+
+let campo = 68, golpeFov = 0, inclina = 0, vAntes = 0, tiron = 0, yawAntes = 0, destello = 0;
+function camaraDetras(p, y, pi, vel, gancho, dt) {
+  const d = direccion(y, pi), v = vel.length(), ex = conEfectos ? 1 : 0;
+  // Sigue con un poco de retraso: el personaje se adelanta al acelerar y vuelve al centro
+  if (foco.distanceTo(p) > 14) foco.copy(p); else foco.lerp(p, 1 - Math.exp(-14 * dt));
+  p = foco;
+  aux.set(-d.x * P.camAtras, P.camArriba - d.y * P.camAtras, -d.z * P.camAtras); const m = aux.length(); aux.divideScalar(m);
+  const choque = rayo(mundo, p.x, p.y, p.z, aux, m), l = Math.max(1.5, Math.min(m - Math.max(0, v - 25) * 0.05 * ex, choque - 0.4));
+  cam.position.copy(p).addScaledVector(aux, l);
+  // Inclinación: por la cuerda, por el giro de la vista y por la deriva lateral
+  const dx = Math.cos(y), dz = -Math.sin(y), giro = Math.atan2(Math.sin(y - yawAntes), Math.cos(y - yawAntes)) / Math.max(dt, 0.004); yawAntes = y;
+  let meta = Math.max(-0.12, Math.min(0.12, giro * 0.05)) - (vel.x * dx + vel.z * dz) * 0.004;
+  if (gancho) { const gx = gancho.x - pos.x, gy = gancho.y - pos.y, gz = gancho.z - pos.z; meta -= (gx * dx + gz * dz) / Math.hypot(gx, gy, gz) * 0.36; }
+  inclina += (Math.max(-0.3, Math.min(0.3, meta)) * ex - inclina) * (1 - Math.exp(-dt * 5));
+  const tiembla = ex * (Math.max(0, v - 36) / 18 * 0.0035 + golpeFov * 0.006);
+  cam.lookAt(cam.position.x + d.x, cam.position.y + d.y, cam.position.z + d.z);
+  cam.rotateX(Math.sin(reloj * 47) * tiembla); cam.rotateY(Math.sin(reloj * 39 + 1) * tiembla); cam.rotateZ(inclina);
+  // FOV: base por velocidad, más un tirón cuando aceleras o frenas
+  const ac = (v - vAntes) / Math.max(dt, 0.004); vAntes = v; tiron += (Math.max(-7, Math.min(11, ac * 0.38)) - tiron) * (1 - Math.exp(-dt * 7));
+  const k = Math.max(0, Math.min(1, (v - 8) / 44)), quiere = 64 + ex * (34 * k * k * (1.6 - 0.6 * k) + tiron + golpeFov * 17);
+  golpeFov = Math.max(0, golpeFov - dt * 2.6);
+  campo += (quiere - campo) * (1 - Math.exp(-dt * (quiere > campo ? 11 : 4.5)));
+  cam.fov = Math.min(118, campo + (innerHeight > innerWidth ? 12 : 0)); cam.updateProjectionMatrix();
+}
+
+function flechaAlAro() {
+  const f = $('flecha'), a = mundo.aros[e.aro]; if (!a) { f.style.display = 'none'; return; }
+  aux.set(a.x, a.y, a.z).applyMatrix4(cam.matrixWorldInverse); const detras = aux.z > 0;
+  aux.applyMatrix4(cam.projectionMatrix); let x = aux.x, y = aux.y; if (detras) { x = -x; y = -y; }
+  if (!detras && Math.abs(x) < 0.95 && Math.abs(y) < 0.95) { f.style.display = 'none'; return; }
+  const k = 0.86 / Math.max(Math.abs(x), Math.abs(y), 0.001); x *= k; y *= k;
+  f.style.display = 'block'; f.style.transform = `translate(${(x + 1) / 2 * innerWidth}px,${(1 - y) / 2 * innerHeight}px) rotate(${Math.atan2(x * innerWidth, y * innerHeight)}rad)`;
+}
+
+// Rendimiento en pantalla: apagado salvo que se active en la pausa
+let nVuelo = 0, ultVuelo = null;
+let verFps = false; try { verFps = localStorage.getItem('colgado:fps') === 'si'; } catch {}
+$('ver-fps').checked = verFps; $('ver-fps').onchange = () => { verFps = $('ver-fps').checked; $('cuadros-seg').hidden = !verFps; $('cuadros-seg').textContent = ''; tFps = 0; try { localStorage.setItem('colgado:fps', verFps ? 'si' : 'no'); } catch {} };
+let nFps = 0, tFps = 0, peor = 0, antesFps = 0; $('cuadros-seg').hidden = !verFps;
+function contar(ms) { peor = Math.max(peor, ms - antesFps); antesFps = ms; nFps++; if (ms - tFps > 500) { if (tFps) $('cuadros-seg').textContent = `${Math.round(nFps * 1000 / (ms - tFps))} fps, ${T('worst frame|peor cuadro')} ${Math.round(peor)} ms, ${vista.info()}`; tFps = ms; nFps = peor = 0; } }
+
+function cuadro(ms) {
+  const dt = Math.max(0, Math.min(0.1, (ms - ultimo) / 1000 || 0.016)); ultimo = ms; reloj += dt;
+  if (estado === 'jugando') {
+    acum += dt; leer();
+    while (acum >= DT && !e.termino) {
+      acum -= DT; previo.set(e.x, e.y, e.z); entrada.yaw = fino(yaw); entrada.pitch = fino(pitch);
+      const antes = e.tick; paso(mundo, e, entrada); if (e.tick !== antes) grabadora.anotar(entrada);
+      entrada.volver = entrada.dash = false;
+      if (toque) { toque = false; leer(); } // un toque cortito dura al menos un paso
+      if (e.tick !== antes && (e.tick % 4 === 0 || e.termino)) rastro.push(foto(e));
+      if (e.eventos.length) sucesos();
+      if (e.termino) terminar();
+    }
+    if (!e.termino) $('reloj').textContent = seg(tiempo(e));
+  }
+  const enCarrera = estado === 'jugando' || estado === 'pausa';
+  rivales.calcular(dt, estado !== 'vestuario');
+  vista.marca.visible = false;
+  let verde = false, vuelo = null;
+  if (estado === 'jugando' && !e.termino && !e.piso) { if (nVuelo++ % vista.cadaVuelo() === 0 || !ultVuelo) ultVuelo = predecir(mundo, e, entrada); vuelo = ultVuelo; verde = vuelo.entra; } else ultVuelo = null;
+  vista.trazar(vuelo && e.gancho ? vuelo.puntos : [], verde);
+  if (enCarrera || estado === 'final') {
+    pos.copy(previo).lerp(aux.set(e.x, e.y, e.z), e.termino ? 1 : Math.min(1, acum / DT)); vel.set(e.vx, e.vy, e.vz);
+    const v = vel.length();
+    if (estado !== 'pausa') yo.poner(pos, vel, e.gancho ? objetivo.copy(e.gancho) : null, e.piso, dt, reloj, { dash: e.tDash > 0, cam: cam.position });
+    if (e.termino) {
+      const a = Math.atan2(-vel.x, -vel.z) + 2.5 + (quieto ? 0 : (reloj - tFin) * 0.2); cam.position.set(pos.x + Math.sin(a) * 6, pos.y + 1.6, pos.z + Math.cos(a) * 6); cam.lookAt(pos); cam.fov = 62; cam.updateProjectionMatrix();
+    } else camaraDetras(pos, yaw, pitch, vel, e.gancho, dt);
+    cam.updateMatrixWorld();
+    rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); if (estado === 'jugando' && !e.termino) red.posicion(ms, e); else red.quieto();
+    fantasma(fBot, rival ? rival.rastro : mundo.bot.rastro, tiempo(e), dt); fantasma(fMio, marca?.rastro, e.termino ? 1e4 : tiempo(e), dt);
+    if (estado === 'jugando' && !e.termino) sonido.soplar(v);
+    if (estado === 'jugando' && !e.termino) {
+      const g = e.gancho || buscarEnganche(mundo, e, yaw, pitch);
+      if (g) {
+        const m = vista.marca; m.visible = true; m.position.set(g.x, g.y, g.z); m.quaternion.copy(cam.quaternion);
+        m.scale.setScalar(Math.max(1.5, cam.position.distanceTo(m.position) * 0.04) * (e.gancho ? 0.75 : 1)); m.material.color.set(e.gancho ? '#ffcb1f' : '#ffffff');
+      }
+      $('carga').className = e.dash ? 'lista' : '';
+      $('velocidad').firstElementChild.textContent = Math.round(v * 3.6); ayudar();
+    }
+    flechaAlAro();
+  } else if (estado === 'vestuario') posar(dt);
+  else if (estado === 'mirar') mirarCuadro(dt);
+  else {
+    // En el menú corre el bot de fondo
+    tDemo += dt; if (tDemo > mundo.bot.tiempo + 0.6) { tDemo = 0; vista.cortar(); }
+    const m = leerRastro(mundo.bot.rastro, tDemo); yo.ver(true); fBot.ver(false); fMio.ver(false);
+    pos.copy(m.p); vel.copy(m.v); yo.poner(pos, vel, m.g, false, dt, reloj, { cam: cam.position });
+    const h = Math.hypot(vel.x, vel.z), meta = h > 3 ? Math.atan2(-vel.x, -vel.z) : yaw;
+    if (tDemo < 0.1) yaw = 0; yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2);
+    camaraDetras(pos, yaw + 0.25, -0.05, vel, m.g, dt);
+  }
+  if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); red.quieto(); } rivales.terminar();
+  const hechos = estado === 'menu' ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
+  vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj);
+  destello = Math.max(0, destello - dt * 3);
+  const v = e.termino && estado !== 'menu' ? 0 : vel.length(), k = conEfectos && estado !== 'pausa' ? Math.max(0, Math.min(1, (v - 16) / 36)) : 0;
+  vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && document.hasFocus() });
+  if (verFps) contar(ms);
+}
+// El primer cuadro prepara la placa de video: se hace detrás de la pantalla de carga
+estado = 'menu'; cuadro(performance.now()); await avance(1); cambiar('menu'); render.setAnimationLoop(cuadro);
+$('cargando').classList.add('fuera'); setTimeout(() => $('cargando').remove(), 700);
+
+// Solo en la computadora de desarrollo, para las pruebas
+if (location.hostname === 'localhost') window.juego = { vista, cam, yo, vestir, mundo, cuadro, render, red, rivales, rival: () => rival, terminado: () => estado, estado: () => e, mirada: () => yaw, visto: () => visto, entrada: (o) => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('gancho' in o) apretando = o.gancho; } };

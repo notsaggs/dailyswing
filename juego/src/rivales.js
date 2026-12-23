@@ -1,0 +1,52 @@
+// Los demás jugadores en vivo, y los nombres que flotan sobre ellos y sobre los fantasmas.
+import * as THREE from 'three';
+import { crearPersonaje } from './personaje.js';
+
+const RETRASO = 450; // ms: se muestran un poco atrás para que siempre haya posiciones que unir
+export function crearRivales(esc, cam, caja) {
+  const gente = new Map(), libres = [], rotulos = new Map(), v = new THREE.Vector3();
+  const soltar = (j) => { if (j.f) { j.f.ver(false); libres.push(j.f); j.f = null; } };
+  function rotular(clave, texto, p, clase = '') {
+    v.copy(p); v.y += 1.35; const d = v.distanceTo(cam.position); v.project(cam);
+    if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05 || d < 6 || d > 230) return;
+    let r = rotulos.get(clave); if (!r) { r = { el: caja.appendChild(document.createElement('span')) }; rotulos.set(clave, r); }
+    r.usado = true; if (r.texto !== texto) r.el.textContent = r.texto = texto; if (r.clase !== clase) r.el.className = r.clase = clase;
+    r.el.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%) scale(${Math.max(0.72, Math.min(1.1, 26 / d)).toFixed(2)})`;
+  }
+  const cat = (a, b, c, d, k) => 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
+  return {
+    rotular, cuantos: () => gente.size, quienes: () => [...gente.values()], corriendo: () => [...gente.values()].filter((j) => j.hay), uno: (n) => gente.get(n),
+    entra({ n, nombre, aspecto }) { const j = gente.get(n); if (j) { Object.assign(j, { nombre, aspecto }); j.f?.vestir(aspecto); } else gente.set(n, { n, nombre, aspecto, b: [], t: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), g: null, h: new THREE.Vector3(), f: null, quieto: 9 }); },
+    sale(n) { const j = gente.get(n); if (j) { soltar(j); gente.delete(n); } },
+    vaciar() { gente.forEach(soltar); gente.clear(); },
+    mover(n, activo, q) {
+      const j = gente.get(n); if (!j) return; if (!activo) { j.b = []; return; }
+      for (const m of q) if (!j.b.length || m[0] > j.b.at(-1)[0]) j.b.push(m); else if (m[0] < j.b.at(-1)[0] - 2000) j.b = [m];
+      if (j.b.length > 40) j.b.splice(0, j.b.length - 40); j.quieto = 0;
+    },
+    // Primero se calcula dónde está cada uno; se dibuja después de mover la cámara
+    calcular(dt, visibles) {
+      for (const r of rotulos.values()) r.usado = false;
+      for (const j of gente.values()) {
+        j.quieto += dt; const b = j.b; j.hay = visibles && b.length >= 4 && j.quieto <= 3; if (!j.hay) continue;
+        const meta = b.at(-1)[0] - RETRASO + j.quieto * 1000; j.t += dt * 1000; if (Math.abs(meta - j.t) > 900) j.t = meta; else j.t += (meta - j.t) * Math.min(1, dt * 1.5);
+        let i = b.length - 2; while (i > 0 && b[i][0] > j.t) i--;
+        const B = b[i], C = b[i + 1], A = b[i - 1] || B, D = b[i + 2] || C, k = Math.max(0, Math.min(1, (j.t - B[0]) / (C[0] - B[0])));
+        const salto = Math.hypot(C[1] - B[1], C[2] - B[2], C[3] - B[3]) > 0.09 * (C[0] - B[0]) + 4; // volvió al aro: no se une con una línea
+        if (salto) j.p.set(C[1], C[2], C[3]); else { j.p.set(cat(A[1], B[1], C[1], D[1], k), cat(A[2], B[2], C[2], D[2], k), cat(A[3], B[3], C[3], D[3], k)); j.v.set(C[1] - B[1], C[2] - B[2], C[3] - B[3]).multiplyScalar(1000 / (C[0] - B[0])); }
+        j.g = B.length > 4 ? j.h.set(B[4], B[5], B[6]) : null;
+      }
+    },
+    dibujar(dt, t, max) {
+      for (const j of gente.values()) j.d = j.hay ? j.p.distanceTo(cam.position) : Infinity;
+      // Solo se dibujan los más cercanos; del resto queda el nombre
+      [...gente.values()].sort((a, b) => (a.d === b.d ? 0 : a.d - b.d)).forEach((j, i) => {
+        if (i >= max || j.d > 260) return soltar(j);
+        if (!j.f) { j.f = libres.pop() || crearPersonaje(esc); j.f.vestir(j.aspecto); j.f.reset(j.p); }
+        j.f.ver(j.d > 4.5); j.f.poner(j.p, j.v, j.g, !j.g && Math.abs(j.v.y) < 0.4, dt, t, { cam: cam.position });
+      });
+      for (const j of gente.values()) if (j.hay) rotular(j.n, j.nombre, j.p);
+    },
+    terminar() { for (const [k, r] of rotulos) if (!r.usado) { r.el.remove(); rotulos.delete(k); } },
+  };
+}

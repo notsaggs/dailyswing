@@ -1,0 +1,146 @@
+// Parte en línea del juego, para Cloudflare Workers. Un solo objeto guarda el ranking del día y pasa
+// las posiciones entre los jugadores de cada grupo. Los archivos de juego/ se sirven aparte y sin pasar por acá.
+import { DurableObject } from 'cloudflare:workers';
+import { generar, esFecha } from '../juego/src/mapa.js';
+import { repetir } from '../juego/src/repeticion.js';
+import { sanear } from '../juego/src/aspecto.js';
+import { limpiarNombre, nombreFeo, inventarNombre } from '../juego/src/nombre.js';
+
+const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5;
+const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname !== '/api/vivo') return new Response('No encontrado', { status: 404 });
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('Falta WebSocket', { status: 426 });
+    // Solo desde la propia página, para que otro sitio no gaste el cupo
+    if (env.PRUEBAS !== 'si') { let h; try { h = new URL(req.headers.get('Origin')).host; } catch {} if (h !== url.host) return new Response('Origen no permitido', { status: 403 }); }
+    return env.MUNDO.get(env.MUNDO.idFromName('mundo')).fetch(req);
+  },
+};
+
+export class Mundo extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS carreras (fecha TEXT, id TEXT, nombre TEXT, aspecto TEXT, tics INTEGER, cuando INTEGER, PRIMARY KEY (fecha, id)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS rastros (fecha TEXT, id TEXT, rastro TEXT, PRIMARY KEY (fecha, id)) WITHOUT ROWID;`);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // no despierta al objeto
+    // Al despertar, los jugadores conectados se recuperan de lo guardado en cada conexión
+    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.mundos = new Map();
+    for (const ws of ctx.getWebSockets()) { const d = ws.deserializeAttachment(); if (d) this.sumar(ws, d); }
+  }
+
+  async fetch(req) {
+    const ip = 'ip:' + (req.headers.get('CF-Connecting-IP') || 'local');
+    if (this.ctx.getWebSockets().length >= MAX_TOTAL || this.ctx.getWebSockets(ip).length >= MAX_POR_IP) return new Response('Lleno', { status: 503 });
+    const [cliente, ws] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(ws, [ip]);
+    return new Response(null, { status: 101, webSocket: cliente });
+  }
+
+  // ---------- Grupos ----------
+  sumar(ws, d) { this.gente.set(ws, d); if (!this.grupos.has(d.g)) this.grupos.set(d.g, new Set()); this.grupos.get(d.g).add(ws); }
+  sacar(ws) {
+    const d = this.gente.get(ws); this.ritmo.delete(ws); if (!d) return;
+    this.gente.delete(ws); const g = this.grupos.get(d.g); g?.delete(ws); if (!g?.size) this.grupos.delete(d.g);
+    this.avisar(d.g, null, { t: 'sale', n: d.n });
+  }
+  mandar(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch {} }
+  avisar(g, menos, o) { const m = JSON.stringify(o); for (const w of this.grupos.get(g) || []) if (w !== menos) this.mandar(w, m); }
+
+  // Fichas: cada mensaje gasta una y se recuperan con el tiempo
+  puede(ws, costo) {
+    const a = Date.now(), r = this.ritmo.get(ws) || { f: 40, a }; r.f = Math.min(40, r.f + (a - r.a) * 0.01); r.a = a; r.f -= costo; this.ritmo.set(ws, r);
+    if (r.f < -60) { this.sacar(ws); ws.close(1008, 'Demasiados mensajes'); }
+    return r.f >= 0;
+  }
+
+  webSocketMessage(ws, m) {
+    if (typeof m !== 'string' || m.length > MAX_TEXTO) { this.sacar(ws); ws.close(1009, 'Mensaje inválido'); return; }
+    let o; try { o = JSON.parse(m); } catch { return; }
+    if (!o || typeof o !== 'object') return;
+    const d = this.gente.get(ws);
+    if (o.t === 'm') { if (d && m.length < 1500 && this.puede(ws, 1)) this.mover(ws, d, o); return; }
+    if (!this.puede(ws, o.t === 'carrera' ? 12 : 4)) return;
+    if (o.t === 'hola') this.hola(ws, o);
+    else if (d && o.t === 'carrera') this.carrera(ws, d, o);
+    else if (d && o.t === 'ranking') this.mandar(ws, this.ranking(d, o.mapa));
+    else if (d && o.t === 'rival') this.rival(ws, d, o.mapa);
+    else if (d && o.t === 'ver') this.ver(ws, o);
+  }
+  webSocketClose(ws, codigo) { this.sacar(ws); try { ws.close(codigo === 1005 || codigo === 1006 ? 1000 : codigo); } catch {} }
+  webSocketError(ws) { this.sacar(ws); }
+
+  hola(ws, o) {
+    if (!/^[0-9a-f]{32}$/.test(o.id) || !/^[\w-]{1,40}$/.test(o.mapa) || !/^[a-z0-9]{0,8}$/.test(o.sala ?? '')) return;
+    let nombre = limpiarNombre(o.nombre); if (!nombre || nombreFeo(nombre)) nombre = inventarNombre();
+    const aspecto = sanear(o.aspecto), clave = `${o.mapa}|${o.sala ?? ''}|`, antes = this.gente.get(ws);
+    let d = antes;
+    if (antes && antes.g.startsWith(clave) && antes.id === o.id) Object.assign(d, { nombre, aspecto });
+    else {
+      if (antes) this.sacar(ws);
+      let k = 0; while ((this.grupos.get(clave + k)?.size ?? 0) >= GRUPO) k++;
+      d = { n: crypto.getRandomValues(new Uint32Array(1))[0], id: o.id, nombre, aspecto, g: clave + k };
+      this.sumar(ws, d);
+    }
+    ws.serializeAttachment(d);
+    this.avisar(d.g, ws, { t: 'entra', n: d.n, nombre, aspecto });
+    this.mandar(ws, { t: 'sala', nombre, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
+    // Un cambio de nombre también se ve en la tabla de hoy
+    const f = this.fechaVale(o.mapa) && this.tabla(o.mapa).find((x) => x.id === o.id);
+    if (f && (f.nombre !== nombre || JSON.stringify(f.aspecto) !== JSON.stringify(aspecto))) { Object.assign(f, { nombre, aspecto }); this.sql.exec('UPDATE carreras SET nombre = ?, aspecto = ? WHERE fecha = ? AND id = ?', nombre, JSON.stringify(aspecto), o.mapa, o.id); }
+  }
+
+  mover(ws, d, o) {
+    const vale = Array.isArray(o.q) && o.q.length <= 8 && o.q.every((q) => Array.isArray(q) && (q.length === 4 || q.length === 7) && q.every((v) => typeof v === 'number' && Math.abs(v) < 1e12));
+    if (vale) this.avisar(d.g, ws, { t: 'm', n: d.n, e: o.e === 1 ? 1 : 0, q: o.q });
+  }
+
+  // ---------- Ranking ----------
+  // Se puede correr el mapa de hoy; el de ayer, unos minutos más para quien estaba terminando
+  fechaVale(f) { return esFecha(f) && (this.env.PRUEBAS === 'si' || f === fechaDe(Date.now()) || f === fechaDe(Date.now() - GRACIA)); }
+  tabla(f) {
+    let t = this.tablas.get(f); if (t) return t;
+    t = [...this.sql.exec('SELECT id, nombre, aspecto, tics, cuando FROM carreras WHERE fecha = ?', f)].map((x) => ({ ...x, aspecto: JSON.parse(x.aspecto) })).sort((a, b) => a.tics - b.tics || a.cuando - b.cuando);
+    if (this.tablas.size > 3) this.tablas.clear();
+    this.tablas.set(f, t); this.sql.exec('DELETE FROM rastros WHERE fecha < ?', fechaDe(Date.now() - 3 * DIA));
+    return t;
+  }
+  ranking(d, mapa) {
+    if (!this.fechaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.gente.size };
+    const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id);
+    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.gente.size };
+  }
+  // El fantasma a seguir es quien está justo arriba tuyo; si todavía no corriste, el último
+  rival(ws, d, mapa) {
+    if (!this.fechaVale(mapa)) return;
+    const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id), r = i < 0 ? t.at(-1) : t[i - 1];
+    const f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', mapa, r.id)][0];
+    this.mandar(ws, f ? { t: 'rival', mapa, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'rival', mapa });
+  }
+  // Repetición de uno de los diez primeros, para mirarla
+  ver(ws, o) {
+    if (!this.fechaVale(o.mapa) || !Number.isInteger(o.puesto) || o.puesto < 1 || o.puesto > 10) return;
+    const r = this.tabla(o.mapa)[o.puesto - 1], f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', o.mapa, r.id)][0];
+    this.mandar(ws, f ? { t: 'ver', puesto: o.puesto, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'ver', puesto: o.puesto });
+  }
+  carrera(ws, d, o) {
+    const mapa = o.mapa, no = (motivo) => this.mandar(ws, { t: 'rechazo', motivo });
+    if (!this.fechaVale(mapa)) return no('fecha');
+    if (typeof o.datos !== 'string') return no('datos');
+    let mundo = this.mundos.get(mapa); if (!mundo) { this.mundos.clear(); this.mundos.set(mapa, mundo = generar(mapa + '/0')); }
+    const c = repetir(mundo, o.datos); if (!c) return no('datos');
+    const t = this.tabla(mapa), viejo = t.findIndex((x) => x.id === d.id), mejora = viejo < 0 || c.tics < t[viejo].tics;
+    if (mejora) {
+      const cuando = Date.now(), fila = { id: d.id, nombre: d.nombre, aspecto: d.aspecto, tics: c.tics, cuando };
+      if (viejo >= 0) t.splice(viejo, 1);
+      const i = t.findIndex((x) => x.tics > c.tics); t.splice(i < 0 ? t.length : i, 0, fila);
+      this.sql.exec('INSERT OR REPLACE INTO carreras VALUES (?, ?, ?, ?, ?, ?)', mapa, d.id, d.nombre, JSON.stringify(d.aspecto), c.tics, cuando);
+      this.sql.exec('INSERT OR REPLACE INTO rastros VALUES (?, ?, ?)', mapa, d.id, JSON.stringify(c.rastro));
+    }
+    this.mandar(ws, { t: 'puesto', mapa, tics: c.tics, puesto: t.findIndex((x) => x.id === d.id) + 1, total: t.length, mejora });
+    this.avisar(d.g, ws, { t: 'llego', nombre: d.nombre, tics: c.tics });
+  }
+}

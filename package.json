@@ -1,0 +1,15 @@
+{
+  "name": "colgado",
+  "description": "Daily grappling-hook race in the browser",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "repository": "github:notsagxyz/colgado",
+  "scripts": {
+    "start": "node servidor.mjs",
+    "test": "node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/mapas.mjs 30"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
