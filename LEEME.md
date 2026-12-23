@@ -28,6 +28,7 @@ La primera vez hace falta `npm install`: trae el simulador de Cloudflare que usa
   - `src/main.js`: controles, cámara e interfaz. `src/sonido.js`: sonidos.
 - `servidor/worker.js`: ranking y salas en vivo (Cloudflare). Vuelve a simular cada carrera antes de aceptarla. `wrangler.jsonc`: su configuración.
 - `pruebas/enlinea.mjs`: prueba la parte en línea. `pruebas/acompanar.mjs`: jugadores simulados para ver el multijugador.
+- `pruebas/publicado.mjs`: prueba el juego ya publicado sin dejar tiempos en el ranking.
 - `pruebas/mapas.mjs`: comprueba que los mapas se puedan terminar. `node pruebas/mapas.mjs 60 0` revisa 60 días desde el primero.
 - `pruebas/piloto.mjs`: mide cuatro estilos de juego. El técnico tiene que ganar; el recto y el spam, perder.
 
