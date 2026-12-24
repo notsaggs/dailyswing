@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
+import { quema } from './laseres.js';
 import { mapaDelDia, fechaHoy, numeroDia, foto, partes, fechaDe, clavesDe, ahora, ajustarReloj, DIA, MAPAS, temaDe } from './mapa.js';
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
@@ -68,7 +69,7 @@ const yo = crearPersonaje(elenco);
 const fBot = crearPersonaje(elenco, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(elenco, { fantasma: '#ffffff' });
 const vestir = (a) => { yo.vestir(a); fMio.vestir(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
-const rivales = crearRivales(elenco, cam, $('nombres')); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
+const rivales = crearRivales(elenco, cam, $('nombres'), (p, t) => !!mundo.laseres && [0, 0.05, 0.1, 0.15, 0.2].some((a) => quema(mundo.laseres, p.x, p.y, p.z, t - a, 1.6)), (j) => { vista.barreras.explotar(j.p, j.v); vista.estallar(j.p, j.v, 90, '#ff7a3d', 20); const d = j.p.distanceTo(cam.position); if (d < 90) sonido.tocar.explota(0.5 * (1 - d / 90)); }); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
 
 let marca = marcaDe(fecha); const sabeJugar = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PREFIJO)); } catch { return false; } };
 
@@ -535,7 +536,7 @@ function cuadro(ms) {
       const a = Math.atan2(-vel.x, -vel.z) + 2.5 + (quieto ? 0 : (reloj - tFin) * 0.2); cam.position.set(pos.x + Math.sin(a) * 6, pos.y + 1.6, pos.z + Math.cos(a) * 6); cam.lookAt(pos); cam.fov = 62; cam.updateProjectionMatrix();
     } else camaraDetras(pos, yaw, pitch, vel, e.gancho, dt);
     cam.updateMatrixWorld();
-    rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); if (estado === 'jugando' && !e.termino || estado === 'final' && gesto) red.posicion(ms, e, gesto); else if (estado !== 'pausa') red.quieto();
+    rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); if (estado === 'jugando' && !e.termino || estado === 'final' && gesto) red.posicion(ms, e, gesto); else if (estado !== 'pausa') red.quieto();
     fantasma(fBot, partida.activa() ? null : rival ? rival.rastro : mundo.bot.rastro, tiempo(e), dt); fantasma(fMio, marca?.rastro, e.termino ? 1e4 : tiempo(e), dt);
     if (estado === 'jugando' && !e.termino) sonido.soplar(v);
     if (estado === 'jugando' && !e.termino) {
@@ -559,7 +560,7 @@ function cuadro(ms) {
     if (tDemo < 0.1) yaw = 0; yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2);
     camaraDetras(pos, yaw + 0.25, -0.05, vel, m.g, dt);
   }
-  if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); red.quieto(); } rivales.terminar();
+  if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); red.quieto(); } rivales.terminar();
   const demo = estado === 'menu' || estado === 'partida', hechos = demo ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
   vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), estado === 'pausa' ? 0 : dt, reloj);
   destello = Math.max(0, destello - dt * 3);

@@ -53,16 +53,16 @@ export function ponerLaseres(pts, r, todos, ancho) {
 }
 
 // ¿El jugador está tocando un rayo encendido?
-export function quema(laseres, x, y, z, t) {
+export function quema(laseres, x, y, z, t, radio = RADIO) {
   for (const l of laseres) {
     const dx = x - l.x, dz = z - l.z, c = cos(l.yaw), s = sin(l.yaw), n = dx * s + dz * c;
-    if (n > RADIO || n < -RADIO) continue;
+    if (n > radio || n < -radio) continue;
     const u = dx * c - dz * s, v = y - l.y;
     if (Math.abs(u) > 22 || Math.abs(v) > 22) continue;
     for (const [x0, y0, x1, y1, f] of rayosDe(l, t)) {
       if (f < 1) continue;
       const ex = x1 - x0, ey = y1 - y0, k = Math.max(0, Math.min(1, ((u - x0) * ex + (v - y0) * ey) / (ex * ex + ey * ey || 1)));
-      if (hypot(u - x0 - ex * k, v - y0 - ey * k, n) < RADIO) return true;
+      if (hypot(u - x0 - ex * k, v - y0 - ey * k, n) < radio) return true;
     }
   }
   return false;

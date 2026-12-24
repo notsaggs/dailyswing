@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { crearPersonaje } from './personaje.js';
 
 const RETRASO = 450; // ms: se muestran un poco atrás para que siempre haya posiciones que unir
-export function crearRivales(esc, cam, caja) {
+// quemado(p, t): si ahí hay un láser prendido en ese momento de su carrera, o lo había recién (algunos giran). alExplotar(j): cuando toca uno
+export function crearRivales(esc, cam, caja, quemado = () => false, alExplotar = () => {}) {
   const gente = new Map(), libres = [], rotulos = new Map(), v = new THREE.Vector3();
   const soltar = (j) => { if (j.f) { j.f.ver(false); libres.push(j.f); j.f = null; } };
   function rotular(clave, texto, p, clase = '') {
@@ -39,6 +40,8 @@ export function crearRivales(esc, cam, caja) {
         const B = b[i], C = b[i + 1], A = b[i - 1] || B, D = b[i + 2] || C, k = Math.max(0, Math.min(1, (j.t - B[0]) / (C[0] - B[0])));
         const salto = Math.hypot(C[1] - B[1], C[2] - B[2], C[3] - B[3]) > 0.09 * (C[0] - B[0]) + 4; // volvió al aro: no se une con una línea
         if (salto) j.p.set(C[1], C[2], C[3]); else { j.p.set(cat(A[1], B[1], C[1], D[1], k), cat(A[2], B[2], C[2], D[2], k), cat(A[3], B[3], C[3], D[3], k)); j.v.set(C[1] - B[1], C[2] - B[2], C[3] - B[3]).multiplyScalar(1000 / (C[0] - B[0])); }
+        // Quieto en el aire junto a un láser: explotó, y no se lo ve hasta que vuelve al aro
+        const frenado = !salto && B[1] === C[1] && B[2] === C[2] && B[3] === C[3], toca = frenado && (j.roto || quemado(j.p, j.carrera)); if (toca && !j.roto) alExplotar(j); j.roto = toca;
         j.g = B.length > 4 ? j.h.set(B[4], B[5], B[6]) : null;
       }
     },
@@ -48,9 +51,9 @@ export function crearRivales(esc, cam, caja) {
       [...gente.values()].sort((a, b) => (a.d === b.d ? 0 : a.d - b.d)).forEach((j, i) => {
         if (i >= max || j.d > 260) return soltar(j);
         if (!j.f) { j.f = libres.pop() || crearPersonaje(esc); j.f.vestir(j.aspecto); j.f.reset(j.p); }
-        j.f.ver(j.d > 4.5); j.f.poner(j.p, j.v, j.g, !j.g && Math.abs(j.v.y) < 0.4, dt, t, { cam: cam.position, gesto: j.gesto });
+        j.f.ver(j.d > 4.5 && !j.roto); j.f.poner(j.p, j.v, j.g, !j.g && Math.abs(j.v.y) < 0.4, dt, t, { cam: cam.position, gesto: j.gesto });
       });
-      for (const j of gente.values()) if (j.hay) rotular(j.n, j.nombre, j.p, j.afk ? 'afk' : '');
+      for (const j of gente.values()) if (j.hay && !j.roto) rotular(j.n, j.nombre, j.p, j.afk ? 'afk' : '');
     },
     terminar() { for (const [k, r] of rotulos) if (!r.usado) { r.el.remove(); rotulos.delete(k); } },
   };

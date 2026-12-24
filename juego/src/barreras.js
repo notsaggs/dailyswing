@@ -14,20 +14,20 @@ export function crearBarreras(esc, mundo) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), p = new THREE.Vector3(), s = new THREE.Vector3(), quieta = new THREE.Quaternion();
 
   // Explosión: una bola que crece, y restos que salen volando
-  const bola = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), brillo({ color: col('#ffb050', 2.6) })); bola.visible = false; bola.renderOrder = 4; esc.add(bola); let tB = 1;
-  const restos = varias(new THREE.BoxGeometry(0.34, 0.34, 0.34), new THREE.MeshLambertMaterial({ color: '#ffffff' }), 26), trozos = [];
+  // (hasta cuatro a la vez: también explotan los demás jugadores)
+  const POR = 26, BOLAS = 4, bolas = Array.from({ length: BOLAS }, () => { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), brillo({ color: col('#ff7a1e', 1.9), blending: THREE.NormalBlending })); b.visible = false; b.renderOrder = 4; esc.add(b); return { b, t: 1 }; });
+  const restos = varias(new THREE.BoxGeometry(0.34, 0.34, 0.34), new THREE.MeshLambertMaterial({ color: '#ffffff' }), POR * BOLAS); let trozos = [], turno = 0;
   const COLORES = ['#e8503a', '#ffbe4d', '#ffffff', '#2b2f45'].map((c) => new THREE.Color(c));
 
   return {
     explotar(donde, vel) {
-      bola.position.copy(donde); tB = 0; trozos.length = 0;
-      for (let i = 0; i < 26; i++) {
+      const o = bolas[turno++ % BOLAS]; o.b.position.copy(donde); o.t = 0; trozos = trozos.slice(-POR * (BOLAS - 1));
+      for (let i = 0; i < POR; i++) {
         const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(8 + Math.random() * 15).addScaledVector(vel, 0.25);
-        trozos.push({ p: donde.clone(), v: d, e: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), k: 0.6 + Math.random() }); restos.setColorAt(i, COLORES[i % 4]);
+        trozos.push({ p: donde.clone(), v: d, e: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), k: 0.6 + Math.random(), c: COLORES[i % 4] });
       }
-      restos.instanceColor.needsUpdate = true;
     },
-    limpiar() { tB = 1; trozos.length = 0; restos.count = 0; bola.visible = false; },
+    limpiar() { for (const o of bolas) { o.t = 1; o.b.visible = false; } trozos = []; restos.count = 0; },
     dibujar(t, dt, reloj) {
       let n = 0, k = 0;
       L.forEach((l, i) => {
@@ -41,10 +41,10 @@ export function crearBarreras(esc, mundo) {
         }
       });
       centro.count = halo.count = n; punta.count = k; centro.instanceMatrix.needsUpdate = halo.instanceMatrix.needsUpdate = punta.instanceMatrix.needsUpdate = true; if (centro.instanceColor) centro.instanceColor.needsUpdate = true;
-      if (tB < 1) { tB = Math.min(1, tB + dt * 2.4); bola.visible = tB < 1; bola.scale.setScalar(0.8 + 3.6 * (1 - (1 - tB) ** 3)); bola.material.opacity = (1 - tB) ** 2 * 0.75; }
+      for (const o of bolas) if (o.t < 1) { o.t = Math.min(1, o.t + dt * 2.4); o.b.visible = o.t < 1; o.b.scale.setScalar(0.8 + 3.6 * (1 - (1 - o.t) ** 3)); o.b.material.opacity = (1 - o.t) ** 1.5 * 0.9; }
       let j = 0;
-      for (const o of trozos) { o.k -= dt * 0.8; if (o.k <= 0) continue; o.v.y -= 24 * dt; o.p.addScaledVector(o.v, dt); o.e.x += dt * 7; o.e.y += dt * 5; restos.setMatrixAt(j, m.compose(o.p, q.setFromEuler(o.e), s.setScalar(Math.min(1, o.k * 2.5)))); j++; }
-      restos.count = j; restos.instanceMatrix.needsUpdate = true;
+      for (const o of trozos) { o.k -= dt * 0.8; if (o.k <= 0) continue; o.v.y -= 24 * dt; o.p.addScaledVector(o.v, dt); o.e.x += dt * 7; o.e.y += dt * 5; restos.setMatrixAt(j, m.compose(o.p, q.setFromEuler(o.e), s.setScalar(Math.min(1, o.k * 2.5)))); restos.setColorAt(j, o.c); j++; }
+      restos.count = j; restos.instanceMatrix.needsUpdate = true; if (j) restos.instanceColor.needsUpdate = true;
     },
   };
 }
