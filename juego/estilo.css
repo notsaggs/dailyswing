@@ -291,3 +291,4 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat), .canal { pointer-
 @media (max-aspect-ratio: 1/1) and (max-height: 740px) { #menu .teclas { display: none; } #menu .fila { gap: 10px; } #menu .fila .boton { padding-block: 13px 14px; } }
 @media (min-width: 461px) { #mirando p { width: 262px; } }
 @media (max-width: 460px) { .publica .cabeza, .publica .lista li, .publica #jugadores.en-partida .lista li { grid-template-columns: 16px 1fr 54px 98px; column-gap: 6px; } }
+@media (max-width: 460px) { #otro-intento { flex-wrap: nowrap; gap: 10px; } #otro-intento .boton { padding-inline: 20px; font-size: 22px; white-space: nowrap; } }

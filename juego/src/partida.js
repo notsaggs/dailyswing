@@ -1,17 +1,19 @@
 // Partidas entre amigos: varias rondas (las que elige quien creó la sala) en mapas al azar. En cada ronda se repite hasta que
 // se acaba el tiempo y vale el mejor intento, salvo que la sala elija un solo intento. Gana quien suma menos.
 // La pública (?online) es igual, pero entra cualquiera, son cinco rondas, siempre hay una andando y quien llega a mitad no califica hasta la siguiente.
+// Al llegar a la meta se vuelve a la tabla, y desde ahí se elige otro intento (si la sala los permite) o mirar a los que siguen corriendo.
 // El servidor lleva la cuenta y manda la partida entera en cada cambio; acá se muestra y se sigue el paso.
 import { T, segundos } from './idioma.js';
 import { TEMAS } from './temas.js';
 
 const $ = (id) => document.getElementById(id);
 
-// red: la conexión. juego: ponerMapa(clave), correr(salida), contar(n), fin(ultima), cortar(), mostrar(), cerrar(quedarse), corrio()
+// red: la conexión. juego: ponerMapa(clave), correr(salida), contar(n), fin(ultima), cortar(), mostrar(), cerrar(quedarse), corrio(), corriendo()
 export function crearPartida(red, juego) {
   let p = null, gente = 0, sala = { elegidas: 10 }, puesto = '', cargando = false, corrida = '', enviado = null, volvio = false;
   const ahora = () => performance.now(), yo = () => p?.jugadores[p.yo], mio = () => yo()?.tics[p.r]; let contado = 0, final = 0, vista = '', quietas = 0;
   const espera = () => p.unico && (mio() !== undefined || enviado?.mapa === p.mapa); // un solo intento y ya llegó
+  const quedan = () => Math.max(0, Math.ceil((p.fin - ahora()) / 1000)), enRonda = () => p?.fase === 'corre' && corrida === p.mapa && quedan() > 0, puedeOtro = () => enRonda() && !p.unico;
   const total = (j) => j.tics.reduce((a, b) => a + b, 0), faltan = () => Math.max(0, Math.ceil((p.hasta - ahora()) / 1000));
   // Entre quienes corrieron las mismas rondas; quien todavía corre se compara con lo que lleva hasta la ronda anterior
   const tabla = () => { const n = Math.min(...p.jugadores.map((j) => j.tics.length)), hasta = (j) => j.tics.slice(0, n).reduce((a, b) => a + b, 0); return [...p.jugadores].sort((a, b) => (a.nc ?? 0) - (b.nc ?? 0) || hasta(a) - hasta(b) || total(a) - total(b)); };
@@ -29,6 +31,7 @@ export function crearPartida(red, juego) {
     if (p.publica && (p.fase === 'fin' || p.fase === 'tabla' && p.nueva)) return T(`Next match in ${faltan()} s|Próxima partida en ${faltan()} s`);
     if (p.fase === 'fin') return T('Lowest total time wins.|Gana quien suma menos tiempo.');
     if (cargando || p.fase === 'carga') return `${T(TEMAS[p.mapa.split('-')[0]].nombre)}. ${cargando || !yo()?.listo ? T('Loading the map|Cargando el mapa') : T('Waiting for everyone to load|Esperando a que todos carguen')}`;
+    if (puedeOtro()) { const m = Math.min(mio() ?? Infinity, enviado?.mapa === p.mapa ? enviado.tics : Infinity), s = quedan(); return m < Infinity ? T(`Your best is ${segundos(m / 120)}. ${s} s left to beat it.|Tu mejor tiempo es ${segundos(m / 120)}. Quedan ${s} s para mejorarlo.`) : T(`${s} s left|Quedan ${s} s`); }
     if (p.fase === 'corre') return `${T('Waiting for the others|Esperando a los demás')}: ${faltan()} s`;
     return p.r + 2 === p.rondas ? T(`Last round in ${faltan()} s|Última ronda en ${faltan()} s`) : T(`Next round in ${faltan()} s|Próxima ronda en ${faltan()} s`);
   }
@@ -39,8 +42,8 @@ export function crearPartida(red, juego) {
     filas($('partida-puestos')); $('revancha').hidden = $('a-la-sala').hidden = !fin || !!p.publica; $('dejar').hidden = fin && !p.publica; $('revancha').disabled = gente < 2; reloj();
   }
   function reloj() {
-    if (!p) return; $('partida-estado').textContent = estado();
-    const s = p.fase === 'corre' && corrida === p.mapa && !espera() ? Math.max(0, Math.min(p.limite / 120, Math.ceil((p.fin - ahora()) / 1000))) : -1;
+    if (!p) return; $('partida-estado').textContent = estado(); $('otro-intento').hidden = !enRonda(); $('reintentar').hidden = !!p.unico; $('mirar-partida').disabled = !juego.corriendo();
+    const s = p.fase === 'corre' && corrida === p.mapa && !espera() ? Math.min(p.limite / 120, quedan()) : -1;
     const x = s < 0 ? '' : (p.publica && gente < 2 ? T(`Warm-up, ${s} s left\nThe match starts when someone joins|Calentamiento, quedan ${s} s\nLa partida empieza cuando entre alguien`) : T(`Round ${p.r + 1} of ${p.rondas}, ${s} s left|Ronda ${p.r + 1} de ${p.rondas}, quedan ${s} s`))
       + (p.publica && gente < 2 ? '' : p.publica && p.nueva ? `\n${T('A new match starts after this round|Después de esta ronda empieza una partida nueva')}` : yo()?.nc ? `\n${T('Not ranked. The next match counts for you|No calificado. La próxima partida ya te cuenta')}` : '') + (mio() ? `\n${T('Your best|Tu mejor tiempo')}: ${segundos(mio() / 120)}` : '');
     if ($('ronda').textContent !== x) { $('ronda').textContent = x; $('ronda').classList.toggle('poco', s >= 0 && s <= 10); }
@@ -72,7 +75,7 @@ export function crearPartida(red, juego) {
       if (volvio && enviado?.mapa === p.mapa) red.pedir('ronda', enviado); // por si se cortó la conexión justo al llegar
       if (corrida !== p.mapa && espera()) corrida = p.mapa; // recargó la página después de llegar
       else if (corrida !== p.mapa) { corrida = p.mapa; contado = 0; final = p.fin; juego.correr(p.salida); } else if (p.fin < final - 1500) { final = p.fin; juego.ultimo(Math.round((p.fin - ahora()) / 1000)); }
-      volvio = false; if (!espera()) return reloj();
+      volvio = false; if (!espera()) return pintar();
     } else {
       // Quien lleva tres rondas sin jugar en la pública deja el lugar
       if (corrida === p.mapa && vista !== p.mapa) { vista = p.mapa; quietas = enviado?.mapa === p.mapa || juego.corrio() ? 0 : quietas + 1; if (p.publica && quietas > 2) { try { sessionStorage.setItem('colgado:fuera', '1'); } catch {} return juego.cerrar(false); } }
@@ -86,7 +89,7 @@ export function crearPartida(red, juego) {
   $('empezar-partida').onclick = $('revancha').onclick = () => red.pedir('partida');
   $('dejar').onclick = () => juego.cerrar(false); $('a-la-sala').onclick = () => juego.cerrar(true);
   return {
-    activa: () => !!p, unico: () => !!p?.unico, pintarSala, filas, datos: () => p,
+    activa: () => !!p, puedeOtro, quedan: () => (p?.fase === 'corre' ? quedan() : 0), unico: () => !!p?.unico, pintarSala, filas, datos: () => p,
     recibir(o) {
       gente = o.gente; sala = { elegidas: o.elegidas ?? 10, manda: o.manda, jefe: o.jefe, unico: o.unico }; const estaba = !!p;
       if (!o.fase || !o.publica && (o.yo < 0 || o.fase === 'fin' && !estaba)) { if (estaba) juego.cerrar(true); p = null; return pintarSala(); } // una partida que terminó antes de entrar no se muestra

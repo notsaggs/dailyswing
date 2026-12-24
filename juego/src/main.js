@@ -232,7 +232,7 @@ const partida = crearPartida(red, {
     gesto = 0; salida = 0; rueda.cerrar(); conectados.cerrar(); document.body.classList.remove('con-tabla'); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); red.quieto(); tDemo = 0; yaw = 0; vista.cortar(); this.mostrar(); document.exitPointerLock?.();
   },
   mostrar() { if (estado !== 'partida') cambiar('partida'); partida.pintar(); },
-  corrio: () => e.empezo,
+  corrio: () => e.empezo, corriendo: () => rivales.corriendo().length,
   cerrar(quedarse) { const u = new URL(location.href); if (!quedarse) sinSala(u); location.replace(u); }, // vuelve con el mapa del día
 });
 // Los segundos antes de largar. Se puede mirar alrededor, pero no moverse
@@ -242,11 +242,14 @@ function contarSalida(ms) {
 }
 function llegarEnPartida() {
   const de = e, t = tiempo(e), antes = partida.llegue(e.tick, grabadora.texto()) / 120; tFin = reloj; sonido.soplar(0);
-  if (partida.unico()) { document.exitPointerLock?.(); return setTimeout(() => { if (estado === 'jugando' && e === de) { tDemo = 0; cambiar('partida'); partida.pintar(); } }, 1200); } // a esperar a los demás
-  if (t < antes) marca = { tiempo: t, parciales: [...e.parciales], rastro }; // tu mejor intento te acompaña como fantasma
+  if (t < antes && !partida.unico()) marca = { tiempo: t, parciales: [...e.parciales], rastro }; // tu mejor intento te acompaña como fantasma
   avisar(antes === Infinity ? `${seg(t)} s` : t < antes ? `${T('New best|Mejoraste')}: ${seg(t)} s` : `+${seg(t - antes)} s`, t < antes ? 'bien' : 'mal');
-  setTimeout(() => { if (estado === 'jugando' && e === de && !acabo) empezar(); }, 1200);
+  setTimeout(() => {
+    if (estado === 'jugando' && e === de && !acabo) { document.exitPointerLock?.(); aLaTabla(); } // elige: otro intento o mirar
+  }, 1200);
 }
+function aLaTabla() { tDemo = 0; yaw = 0; vista.cortar(); cambiar('partida'); partida.pintar(); if (!chat.abierto()) $(partida.unico() ? 'mirar-partida' : 'reintentar').focus(); }
+$('reintentar').onclick = () => { if (partida.puedeOtro()) empezar(); }; $('mirar-partida').onclick = () => { if (rivales.corriendo().length) irAMirar(); };
 // En una partida se puede repetir después de largar y hasta que se acaba el tiempo, salvo con un solo intento
 function repetirIntento() { if (partida.activa() && (salida || acabo || partida.unico())) { if (estado === 'pausa') $('seguir').click(); } else empezar(); }
 
@@ -266,7 +269,7 @@ const avisarMiro = (n) => { clearTimeout(tMiro); tMiro = setTimeout(() => red.pe
 const claveDe = (o) => (o.n ? 'v' + o.n : o.puesto ? 'p' + o.puesto : 'bot');
 function carrerasParaVer() {
   const l = rivales.corriendo().map((j) => ({ n: j.n, nombre: j.nombre }));
-  if (red.lista() && diario && tabla?.mapa === fecha) tabla.top.slice(0, 3).forEach(([nombre, tics], i) => l.push({ puesto: i + 1, nombre, tics }));
+  if (partida.activa()) return l; if (red.lista() && diario && tabla?.mapa === fecha) tabla.top.slice(0, 3).forEach(([nombre, tics], i) => l.push({ puesto: i + 1, nombre, tics }));
   return l.length ? l : [{ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }];
 }
 function verCarrera(o) {
@@ -282,10 +285,11 @@ function llegoRepeticion(o) {
 function pasarCarrera(d, sola) {
   volverA = sola && visto.n ? visto.n : 0;
   const l = carrerasParaVer(), i = l.findIndex((o) => claveDe(o) === claveDe(visto));
+  if (!l.length) return dejarDeMirar(); // en una partida solo se mira a quien corre: si no queda nadie, vuelve a la tabla
   if (i < 0 || l.length > 1) verCarrera(l[i < 0 ? 0 : (i + d + l.length) % l.length]); // si es la única, sigue sin volver a empezar
 }
 function irAMirar() { sonido.despertar(); document.body.classList.remove('con-tabla'); fBot.ver(false); fMio.ver(false); cambiar('mirar'); verCarrera(carrerasParaVer()[0]); $('mira-despues').focus(); }
-function dejarDeMirar() { yo.vestir(vestuario.aspecto()); fBot.vestir(rival?.aspecto); volverA = 0; visto = null; avisarMiro(0); irAlMenu(); $('ir-mirar').focus(); }
+function dejarDeMirar() { yo.vestir(vestuario.aspecto()); fBot.vestir(rival?.aspecto); volverA = 0; visto = null; avisarMiro(0); if (partida.activa()) return aLaTabla(); irAlMenu(); $('ir-mirar').focus(); }
 $('ir-mirar').onclick = irAMirar; $('mira-salir').onclick = dejarDeMirar; $('mira-antes').onclick = () => pasarCarrera(-1); $('mira-despues').onclick = () => pasarCarrera(1);
 function mirarCuadro(dt) {
   if (volverA && rivales.uno(volverA)?.hay) { const j = rivales.uno(volverA); volverA = 0; verCarrera({ n: j.n, nombre: j.nombre }); }
@@ -308,7 +312,7 @@ function mirarCuadro(dt) {
   yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2.6);
   const f = figura(); yo.ver(!visto.n && f === yo); fBot.ver(!visto.n && f === fBot); if (!visto.n) f.poner(pos, vel, gancho, h < 1, dt, reloj, { cam: cam.position });
   camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.puesto ? `${visto.nombre} (${T('ghost|fantasma')})` : visto.nombre, pos, f === fBot ? 'fantasma' : '');
-  const que = visto.n ? T('Live|En vivo') : visto.puesto ? `${T('Ghost|Fantasma')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
+  const que = visto.n ? (partida.activa() ? T(`${partida.quedan()} s left|Quedan ${partida.quedan()} s`) : T('Live|En vivo')) : visto.puesto ? `${T('Ghost|Fantasma')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
   if ($('mira-dato').textContent !== dato) $('mira-dato').textContent = dato;
 }
 // Vestuario: el personaje posa en la terraza de salida, y arrastrando se lo gira
@@ -387,6 +391,7 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'Escape' && rueda.abierta()) rueda.cerrar();
   if (!ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.code === 'KeyT' && ['menu', 'jugando', 'pausa', 'final', 'mirar', 'partida'].includes(estado) && !ev.target.matches?.('input, select') || ev.code === 'Enter' && estado === 'jugando')) { ev.preventDefault(); return escribir(); }
   if (ev.code === 'Tab' && (estado === 'jugando' || estado === 'mirar')) { ev.preventDefault(); return conectados.abrir(); }
+  if ((estado === 'partida' || estado === 'mirar') && ev.code === 'KeyR' && !ev.repeat && partida.puedeOtro() && !ev.target.matches?.('input, select')) { if (estado === 'mirar') dejarDeMirar(); return empezar(); }
   if (estado !== 'jugando') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault();
   if (ev.repeat) return;

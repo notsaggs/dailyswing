@@ -13,7 +13,8 @@ for (let i = 0; i < n; i++) {
     const o = JSON.parse(m.data); if (o.t !== 'partida' || !o.fase) return;
     if (!i && visto !== o.r + o.fase) { visto = o.r + o.fase; if (o.fase === 'tabla' || o.fase === 'fin') console.log(`ronda ${o.r + 1} ${o.fase}:`, o.jugadores.map((j) => `${j.nombre} ${(j.tics[o.r] / 120).toFixed(2)} (${(j.tics.reduce((a, b) => a + b, 0) / 120).toFixed(2)})`).join(', ')); }
     if (o.fase === 'carga' && en !== o.mapa) { en = o.mapa; hola(en); await espera(800); manda({ t: 'listo', mapa: en }); }
-    if (o.fase !== 'corre' || corrio === o.mapa) return; corrio = o.mapa; const mapa = o.mapa, mundo = mundoDe(mapa, ''); await espera(Math.max(0, o.salida) + 300 + i * 200);
+    if (o.fase !== 'corre' || corrio === o.mapa) return; corrio = o.mapa; if (en !== o.mapa) { en = o.mapa; hola(en); } // entró con la ronda empezada
+    const mapa = o.mapa, mundo = mundoDe(mapa, ''); await espera(Math.max(0, o.salida) + 300 + i * 200);
     let y = 0, cola = []; const e = crearEstado(mundo), g = crearGrabadora(), t0 = performance.now(), suelta = 0.5 + i * 0.12, en2 = { yaw: 0, pitch: fino(0.06), adelante: 1, lado: 0, salto: false, dash: false, volver: false, gancho: false };
     while (!e.termino && e.tick < 120 * 86) {
       while (!e.termino && e.tick / 0.12 < performance.now() - t0) {
