@@ -5,6 +5,7 @@ import { mapaDelDia, fechaHoy, numeroDia, foto, partes, fechaDe, clavesDe, ahora
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
 import { crearPersonaje } from './personaje.js';
+import { calentar, ambientar } from './adornos.js';
 import { crearVestuario } from './vestuario.js';
 import { estiloNombre } from './aspecto.js';
 import { ponerNombre } from './rotulo.js';
@@ -67,7 +68,7 @@ try { vista = crearEscena(mundo, $('lienzo')); } catch (err) {
   throw err;
 }
 const { cam, render } = vista; await avance(0.85); // al cambiar de mapa siguen siendo los mismos
-const elenco = new THREE.Group(); vista.esc.add(elenco); // los personajes pasan de un mapa a otro
+const elenco = new THREE.Group(); calentar(elenco); ambientar(vista.esc); vista.esc.add(elenco); // los personajes pasan de un mapa a otro
 await Promise.all(['150px Chango', '18px Sofia'].map((f) => document.fonts.load(f, '0123456789').catch(() => {}))); // la camiseta usa la primera; la segunda, para que el menú no aparezca con otra letra
 const yo = crearPersonaje(elenco);
 const fBot = crearPersonaje(elenco, { fantasma: '#4fa8ff' });
@@ -127,6 +128,8 @@ const chat = crearChat($('chat'), { enviar: (x, c) => { if (red.lista()) red.ped
 // Al escribir se sueltan los controles, pero la carrera sigue
 const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (const k in tecla) tecla[k] = false; chat.abrir(); };
 const red = crearRed(fecha, (o) => {
+  if (['sala', 'corte', 'mio', 'pago', 'sincodigo'].includes(o.t)) vestuario.recibir(o);
+  if (o.quitado) noticia(T('Your purchases are now in use in another browser|Tus compras pasaron a usarse en otro navegador'));
   if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; $('mal-nombre').textContent = o.ocupado ? T(`Someone already uses ${o.ocupado}. You are ${o.nombre}|Alguien ya usa ${o.ocupado}. Quedaste como ${o.nombre}`) : ''; red.estoy(lugar()); chat.pintar(); partida.reconecto(); if (!partida.activa()) { red.pedir('ranking'); if (diario) red.pedir('rival'); } if (estado === 'pausa') red.pausa(e); if (verGente) red.pedir('quienes'); }
   else if (o.t === 'entra') { rivales.entra(o); if (estado === 'pausa') red.pausa(e); } else if (o.t === 'sale') rivales.sale(o.n); // el que llega también te ve en pausa
   else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a, o.k);
@@ -143,6 +146,7 @@ const red = crearRed(fecha, (o) => {
   if (['sala', 'entra', 'sale', 'corte', 'ranking', 'partida', 'quienes'].includes(o.t)) pintarRanking();
 });
 const conectados = crearConectados(red, { mapas: MAPAS, afk: (n) => !!rivales.uno(n)?.afk, partida: { datos: () => partida.datos(), filas: (l) => partida.filas(l) } });
+vestuario.conectar(red.pedir);
 const ponerOjos = (c) => { $('ojos').hidden = !c; $('ojos').lastElementChild.textContent = c; }; // cuántos te están mirando
 let tNoticia; const noticia = (t) => { clearTimeout(tNoticia); $('noticia').textContent = t; tNoticia = setTimeout(() => ($('noticia').textContent = ''), 4000); };
 function pintarRanking() {
@@ -223,7 +227,7 @@ function empezar() {
 let salida = 0, cuenta = 0, cambiandoMapa = false, acabo = false; // salida: cuándo largan todos. acabo: se terminó el tiempo de la ronda
 async function ponerMapa(k) {
   cambiandoMapa = true; red.cambiarMapa(k); await respiro(); const nuevo = mapaDelDia(k, '', true); await respiro();
-  elenco.removeFromParent(); vista.soltar(); vista = crearEscena(nuevo, $('lienzo'), vista); vista.esc.add(elenco); vista.graficos(pideGraficos);
+  elenco.removeFromParent(); vista.soltar(); vista = crearEscena(nuevo, $('lienzo'), vista); vista.esc.add(elenco); ambientar(vista.esc); vista.graficos(pideGraficos);
   mundo = nuevo; e = crearEstado(mundo); marca = rival = ultVuelo = null; ponerAros(); tDemo = 0; yaw = 0; pos.copy(mundo.inicio); foco.copy(pos); vista.cortar(); fBot.ver(false); fMio.ver(false);
   await respiro(); await vista.preparar(); cambiandoMapa = false; cuadro(performance.now()); await respiro();
 }
@@ -326,18 +330,22 @@ function mirarCuadro(dt) {
 // Vestuario: el personaje posa en la terraza de salida, y arrastrando se lo gira
 let giroV = 0, metaV = 0, arrastre = null, era67 = false, t67 = 0;
 function abrirVestuario() { cambiar('vestuario'); era67 = false; t67 = 0; sonido.despertar(); giroV = 2.4; metaV = 0.35; e = crearEstado(mundo); pos.set(e.x, e.y, e.z); yo.reset(pos); yo.ver(true); fBot.ver(false); fMio.ver(false); vista.cortar(); vestuario.abrir(); $('listo').focus(); }
-function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); if (con67()) logros.dar('fr'); }
+function cerrarVestuario() { vestuario.cerrar(); cam.clearViewOffset(); cambiar('menu'); tDemo = 0; yaw = 0; foco.copy(pos); vista.cortar(); $('ir-vestuario').focus(); red.saludar(); if (con67()) logros.dar('fr'); }
 $('lienzo').addEventListener('pointerdown', (ev) => { if (estado === 'vestuario') { arrastre = ev.clientX; $('lienzo').setPointerCapture(ev.pointerId); } });
 $('lienzo').addEventListener('pointermove', (ev) => { if (arrastre !== null) { metaV += (ev.clientX - arrastre) * 0.012; arrastre = ev.clientX; } });
 for (const n of ['pointerup', 'pointercancel']) $('lienzo').addEventListener(n, () => (arrastre = null));
-let aire = 0; const sobre = new THREE.Vector3(); // sube: aureola, corona o cresta
+const cuelga = new THREE.Vector3(), clavo = new THREE.Vector3(), brisa = new THREE.Vector3(-6.5, 0.9, 4.5);
+let aire = 0, zoom = 0; const sobre = new THREE.Vector3(); // sube: aureola, corona o cresta
 function posar(dt) {
   giroV += (metaV - giroV) * (1 - Math.exp(-dt * 9)); vel.set(0, 0, 0); const es = con67(); if (es !== era67) { era67 = es; t67 = es ? GESTOS[SECRETO - 1].dura : 0; } t67 -= dt; // al ponerse el 67 lo muestra
-  yo.mirar(giroV); yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position, gesto: t67 > 0 ? SECRETO : 0 });
-  const alto = pantalla.alto > pantalla.ancho, { cabeza, corte } = vestuario.aspecto(), sube = [4, 5].includes(cabeza) || corte === 8 && !cabeza ? 0.3 : 0; aire += ((alto && vestuario.enNombre() ? 1 + sube : 0) - aire) * (1 - Math.exp(-dt * 8)); const d = alto ? 6.6 + 2.2 * aire : 5.2; // en un teléfono se aleja para que entre el nombre
-  cam.position.set(pos.x, pos.y + 0.75, pos.z - d); cam.lookAt(pos.x, pos.y + 0.28, pos.z); cam.fov = 34;
+  yo.mirar(giroV);
+  // Los efectos se ven colgado del hilo, meciéndose
+  if (vestuario.enEfectos()) { const s = Math.sin(reloj * 1.7); cuelga.set(pos.x + s * 0.32, pos.y + 0.12 + s * s * 0.05 + 0.9 * zoom, pos.z); yo.poner(cuelga, vel, clavo.set(pos.x, pos.y + 11, pos.z), false, dt, reloj, { cam: cam.position, viento: brisa }); }
+  else yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position, gesto: t67 > 0 ? SECRETO : 0 });
+  const alto = pantalla.alto > pantalla.ancho, { cabeza, corte } = vestuario.aspecto(), sube = [4, 5].includes(cabeza) || corte === 8 && !cabeza ? 0.3 : 0; aire += ((alto && vestuario.enNombre() ? 1 + sube : 0) - aire) * (1 - Math.exp(-dt * 8)); zoom += ((vestuario.enEfectos() ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 8)); const d = (alto ? 6.6 + 2.2 * aire : 5.2) + (alto ? 4.6 : 2.9) * zoom; // en un teléfono se aleja para que entre el nombre
+  cam.position.set(pos.x, pos.y + 0.75 + 0.9 * zoom, pos.z - d); cam.lookAt(pos.x, pos.y + 0.28 + 1.32 * zoom, pos.z); cam.fov = 34;
   cam.setViewOffset(pantalla.ancho, pantalla.alto, alto ? 0 : -pantalla.ancho * 0.19, alto ? pantalla.alto * (0.29 - 0.035 * aire) : 0, pantalla.ancho, pantalla.alto); cam.updateMatrixWorld();
-  rivales.rotular('yo', red.nombre(), sobre.copy(pos).setY(pos.y + sube), '', miEstilo, alto ? 1.25 : 1.7);
+  rivales.rotular('yo', red.nombre(), sobre.copy(pos).setY(pos.y + sube + 0.9 * zoom), '', miEstilo, alto ? 1.25 : 1.7);
 }
 function capturar() {
   sonido.despertar();

@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { mundoDe, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe, CON_SEMILLA, DIA } from '../juego/src/mapa.js';
 import { TEMAS, NOMBRES } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
-import { sanear, estiloNombre } from '../juego/src/aspecto.js';
+import { sanear, estiloNombre, permitido, TIENDA } from '../juego/src/aspecto.js';
 import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje, claveNombre, LARGO_NOMBRE } from '../juego/src/nombre.js';
 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, GUARDA_NOMBRE = 60 * DIA;
@@ -23,10 +23,27 @@ async function mapa(k, env) {
   return Response.json({ mapa: k, semilla: s, ahora: Date.now() }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
+// Productos de Ko-fi que entregan algo. KOFI_PRODUCTOS dice cuál es cada uno: hilos=código,orgullo=código (lo que sigue a ko-fi.com/s/)
+const deKofi = (env) => (env.KOFI_TOKEN ? new Map((env.KOFI_PRODUCTOS || '').split(',').map((x) => x.trim().split('=')).filter(([p, c]) => Object.hasOwn(TIENDA, p) && c)) : new Map());
+const resumen = async (x) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)));
+
+// Aviso de pago de Ko-fi: un formulario con un campo data en JSON. Si no contesta 200, Ko-fi lo manda otra vez
+async function kofi(req, env) {
+  if (!env.KOFI_TOKEN) return new Response('No encontrado', { status: 404 });
+  if (req.method !== 'POST' || Number(req.headers.get('Content-Length')) > 20_000) return new Response('Pedido inválido', { status: 400 });
+  let o; try { const t = await req.text(); if (t.length > 20_000) throw 0; o = JSON.parse(new URLSearchParams(t).get('data')); } catch {} if (!o || typeof o !== 'object') return new Response('Pedido inválido', { status: 400 });
+  if (!crypto.subtle.timingSafeEqual(await resumen(String(o.verification_token)), await resumen(env.KOFI_TOKEN))) return new Response('Token inválido', { status: 403 });
+  const codigos = new Map([...deKofi(env)].map(([p, c]) => [c.toLowerCase(), p])), productos = o.type === 'Shop Order' && Array.isArray(o.shop_items) ? [...new Set(o.shop_items.map((x) => codigos.get(String(x?.direct_link_code).toLowerCase())).filter(Boolean))] : [];
+  const tx = pelar(o.kofi_transaction_id); if (productos.length && tx) await env.MUNDO.get(env.MUNDO.idFromName('mundo')).cobrado(tx, productos, String(o.message ?? ''));
+  return new Response('ok');
+}
+const pelar = (x) => (typeof x === 'string' ? (x.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] ?? x).slice(0, 80).toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/api/mapa') return mapa(url.searchParams.get('k'), env);
+    if (url.pathname === '/api/kofi') return kofi(req, env);
     if (url.pathname !== '/api/vivo') return new Response('No encontrado', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Falta WebSocket', { status: 426 });
     // Solo desde la propia página, para que otro sitio no gaste el cupo
@@ -47,6 +64,7 @@ export default {
   },
 };
 
+const inventar = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[alAzar(31)]).join('');
 const salaDe = (d) => (d ? d.g.split('|')[1] : ''), mapaDe = (d) => d.g.split('|')[0];
 
 export class Mundo extends DurableObject {
@@ -57,7 +75,11 @@ export class Mundo extends DurableObject {
       CREATE TABLE IF NOT EXISTS rastros (fecha TEXT, id TEXT, rastro TEXT, PRIMARY KEY (fecha, id)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS semillas (mapa TEXT PRIMARY KEY, semilla TEXT) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS partidas (sala TEXT PRIMARY KEY, datos TEXT) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS salas (sala TEXT PRIMARY KEY, dueno TEXT, rondas INTEGER, cuando INTEGER) WITHOUT ROWID;`);
+      CREATE TABLE IF NOT EXISTS salas (sala TEXT PRIMARY KEY, dueno TEXT, rondas INTEGER, cuando INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS cuentas (codigo TEXT PRIMARY KEY, tiene TEXT, cuando INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS equipos (id TEXT PRIMARY KEY, codigo TEXT, cuando INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS ordenes (orden TEXT PRIMARY KEY, id TEXT, producto TEXT, precio INTEGER, estado TEXT, cuando INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS pagos (tx TEXT PRIMARY KEY, productos TEXT, id TEXT, cuando INTEGER) WITHOUT ROWID;`);
     if (![...this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'nombres'")].length) { // la primera vez, los nombres son de quienes ya corrieron, por orden de llegada
       this.sql.exec('CREATE TABLE nombres (clave TEXT PRIMARY KEY, id TEXT, nombre TEXT, cuando INTEGER) WITHOUT ROWID; CREATE INDEX nombres_id ON nombres (id)');
       for (const x of [...this.sql.exec('SELECT id, nombre, cuando FROM carreras ORDER BY cuando')]) this.reservar(x.nombre, x.id, x.cuando);
@@ -102,7 +124,7 @@ export class Mundo extends DurableObject {
     const d = this.gente.get(ws);
     if (o.t === 'm') { if (d && m.length < 1500 && this.puede(ws, 1)) this.mover(ws, d, o); return; }
     if (o.t === 'estoy') { if (d && [0, 1, 2, 3].includes(o.c) && this.puede(ws, 1) && d.c !== o.c) { d.c = o.c; ws.serializeAttachment(d); } return; } // 0: en el menú, 1: corre, 2: en pausa, 3: mira
-    if (!this.puede(ws, o.t === 'carrera' || o.t === 'ronda' ? 12 : 4)) return;
+    if (!this.puede(ws, ['carrera', 'ronda', 'recuperar'].includes(o.t) ? 12 : 4)) return;
     if (o.t === 'hola') this.hola(ws, o);
     else if (d && o.t === 'carrera') this.carrera(ws, d, o);
     else if (d && o.t === 'ranking') this.mandar(ws, this.ranking(d, o.mapa));
@@ -115,6 +137,9 @@ export class Mundo extends DurableObject {
     else if (d && o.t === 'rondas') this.elegir(d, o.n, o.unico);
     else if (d && o.t === 'listo') this.listo(d, o.mapa);
     else if (d && o.t === 'ronda') this.ronda(d, o);
+    else if (d && o.t === 'comprar') this.comprar(ws, d, o.p);
+    else if (d && o.t === 'pagar') this.pagar(ws, d, o.orden);
+    else if (d && o.t === 'recuperar') this.recuperar(ws, d, o.codigo);
   }
   webSocketClose(ws, codigo) { this.irse(ws); try { ws.close(codigo === 1005 || codigo === 1006 ? 1000 : codigo); } catch {} }
   webSocketError(ws) { this.irse(ws); }
@@ -134,10 +159,70 @@ export class Mundo extends DurableObject {
     if (n) for (let i = 2; i < 100; i++) { const v = `${[...n].slice(0, LARGO_NOMBRE - 1 - String(i).length).join('').trim()} ${i}`; if (!nombreFeo(v) && this.reservar(v, id)) return { nombre: v, ocupado: n }; }
     for (;;) { const v = inventarNombre(); if (this.reservar(v, id)) return { nombre: v, ocupado: n || undefined }; }
   }
+  // ---------- Tienda ----------
+  // Lo comprado queda en una cuenta sin datos personales: se llega a ella con un código, y equipos dice qué navegador la está usando
+  // Se paga en Ko-fi. En la computadora además hay pagos de prueba; publicada y sin los productos de Ko-fi puestos, no hay tienda
+  mio(id) {
+    const c = [...this.sql.exec('SELECT c.codigo, c.tiene FROM equipos e JOIN cuentas c ON c.codigo = e.codigo WHERE e.id = ?', id)][0];
+    const prueba = this.env.PRUEBAS === 'si' || undefined, vende = Object.keys(TIENDA).filter((p) => prueba || deKofi(this.env).has(p));
+    return { prueba, vende, tiene: c ? JSON.parse(c.tiene) : [], codigo: c?.codigo };
+  }
+  comprar(ws, d, p) {
+    const m = this.mio(d.id); if (!m.vende.includes(p)) return;
+    if (m.tiene.includes(p)) return this.mandar(ws, { t: 'mio', ...m });
+    // El código de pedido se pega en el mensaje de Ko-fi. Pedirlo otra vez da el mismo, por si ya pagó con ese
+    const { precio } = TIENDA[p], a = Date.now(), item = deKofi(this.env).get(p); this.sql.exec("DELETE FROM ordenes WHERE estado = 'abierta' AND cuando < ?", a - GUARDA_NOMBRE);
+    let orden = [...this.sql.exec("SELECT orden FROM ordenes WHERE id = ? AND producto = ? AND estado = 'abierta'", d.id, p)][0]?.orden;
+    if (!orden) { orden = 'DS' + inventar(8); this.sql.exec("INSERT INTO ordenes VALUES (?, ?, ?, ?, 'abierta', ?)", orden, d.id, p, precio, a); }
+    this.mandar(ws, { t: 'pago', orden, p, precio, url: item && `https://ko-fi.com/s/${encodeURIComponent(item)}` });
+  }
+  // El pago de prueba se da por hecho. Solo en la computadora
+  pagar(ws, d, orden) {
+    if (this.env.PRUEBAS !== 'si' || typeof orden !== 'string') return;
+    const o = [...this.sql.exec("SELECT producto FROM ordenes WHERE orden = ? AND id = ? AND estado = 'abierta'", orden, d.id)][0]; if (!o) return;
+    this.sql.exec("UPDATE ordenes SET estado = 'pagada', cuando = ? WHERE orden = ?", Date.now(), orden); this.entregar(d.id, o.producto); this.mandar(ws, { t: 'mio', ...this.mio(d.id), nuevo: o.producto });
+  }
+  // Ko-fi confirmó un pago. Entrega lo que se pagó, no lo que decía el pedido; sin código de pedido queda guardado hasta que lo reclamen con el número de transacción
+  cobrado(tx, productos, mensaje) {
+    if ([...this.sql.exec('SELECT 1 FROM pagos WHERE tx = ?', tx)].length) return; // Ko-fi puede avisar dos veces
+    const nota = mensaje.toUpperCase().match(/DS[\s-]*([A-Z2-9]{4})[\s-]*([A-Z2-9]{4})(?![A-Z0-9])/), orden = nota && 'DS' + nota[1] + nota[2], id = orden && [...this.sql.exec('SELECT id FROM ordenes WHERE orden = ?', orden)][0]?.id;
+    this.sql.exec('INSERT INTO pagos VALUES (?, ?, ?, ?)', tx, JSON.stringify(productos), id ?? null, Date.now()); if (!id) return;
+    this.sql.exec("UPDATE ordenes SET estado = 'pagada', cuando = ? WHERE orden = ?", Date.now(), orden); for (const p of productos) this.entregar(id, p);
+    for (const [w, d] of this.gente) if (d.id === id) this.mandar(w, { t: 'mio', ...this.mio(id), nuevo: productos[0] });
+  }
+  entregar(id, p) {
+    const m = this.mio(id), codigo = m.codigo ?? inventar(12);
+    this.sql.exec('INSERT OR REPLACE INTO cuentas VALUES (?, ?, ?)', codigo, JSON.stringify([...new Set([...m.tiene, p])]), Date.now()); if (!m.codigo) this.anotar(id, codigo);
+  }
+  // La compra está en un solo navegador a la vez: al usarla en otro se va del anterior en el momento, también a la vista de los demás
+  anotar(id, codigo) {
+    const antes = [...this.sql.exec('SELECT id FROM equipos WHERE codigo = ? AND id <> ?', codigo, id)]; this.sql.exec('DELETE FROM equipos WHERE codigo = ?', codigo); this.sql.exec('INSERT OR REPLACE INTO equipos VALUES (?, ?, ?)', id, codigo, Date.now());
+    for (const x of antes) for (const [w, d] of this.gente) if (d.id === x.id) {
+      const m = this.mio(d.id); d.aspecto = permitido(d.aspecto, m.tiene, m.prueba); w.serializeAttachment(d);
+      this.avisar(d.g, w, { t: 'entra', n: d.n, nombre: d.nombre, aspecto: d.aspecto }); this.mandar(w, { t: 'mio', ...m, quitado: true });
+    }
+  }
+  // Lo que ya tenía este navegador se suma a la cuenta del código, y su código viejo pasa a llevar a la misma cuenta: si quedara suelto, la compra se podría duplicar
+  recuperar(ws, d, codigo) {
+    const abrir = (k) => { const c = [...this.sql.exec('SELECT tiene FROM cuentas WHERE codigo = ?', k)][0]; return c && JSON.parse(c.tiene); };
+    codigo = typeof codigo === 'string' ? pelar(codigo.slice(0, 200)) : ''; let t = abrir(codigo); while (typeof t === 'string') t = abrir(codigo = t); if (!t) return this.reclamar(ws, d, codigo);
+    const m = this.mio(d.id); if (m.codigo !== codigo) {
+      if (m.codigo) { this.sql.exec('UPDATE cuentas SET tiene = ? WHERE codigo = ?', JSON.stringify([...new Set([...t, ...m.tiene])]), codigo); this.sql.exec('UPDATE cuentas SET tiene = ? WHERE codigo = ?', JSON.stringify(codigo), m.codigo); }
+      this.anotar(d.id, codigo);
+    }
+    this.mandar(ws, { t: 'mio', ...this.mio(d.id), recuperado: true });
+  }
+
+  // Pagó sin poner el código de pedido: vale una sola vez, y desde ahí manda el código de compra
+  reclamar(ws, d, tx) {
+    const x = [...this.sql.exec('SELECT productos, id FROM pagos WHERE tx = ?', tx)][0]; if (!x || x.id) return this.mandar(ws, { t: 'sincodigo', usado: !!x || undefined });
+    this.sql.exec('UPDATE pagos SET id = ? WHERE tx = ?', d.id, tx); const l = JSON.parse(x.productos); for (const p of l) this.entregar(d.id, p); this.mandar(ws, { t: 'mio', ...this.mio(d.id), nuevo: l[0] });
+  }
+
   hola(ws, o) {
     if (!/^[0-9a-f]{32}$/.test(o.id) || !/^[\w-]{1,40}$/.test(o.mapa) || !/^[a-z0-9]{0,8}$/.test(o.sala ?? '')) return;
     const { nombre, ocupado } = this.nombrar(o.nombre, o.id);
-    const aspecto = sanear(o.aspecto), antes = this.gente.get(ws), salaAntes = salaDe(antes), sala = esPublica(o.sala ?? '') ? this.publicaPara(o.id, salaAntes) : o.sala ?? '', clave = `${o.mapa}|${sala}|`;
+    const mio = this.mio(o.id), aspecto = permitido(sanear(o.aspecto), mio.tiene, mio.prueba), antes = this.gente.get(ws), salaAntes = salaDe(antes), sala = esPublica(o.sala ?? '') ? this.publicaPara(o.id, salaAntes) : o.sala ?? '', clave = `${o.mapa}|${sala}|`;
     let d = antes;
     if (antes && antes.g.startsWith(clave) && antes.id === o.id) Object.assign(d, { nombre, aspecto });
     else {
@@ -148,7 +233,7 @@ export class Mundo extends DurableObject {
     }
     ws.serializeAttachment(d);
     this.avisar(d.g, ws, { t: 'entra', n: d.n, nombre, aspecto });
-    this.mandar(ws, { t: 'sala', nombre, ocupado, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
+    this.mandar(ws, { t: 'sala', nombre, ocupado, ...mio, gente: [...this.grupos.get(d.g)].filter((w) => w !== ws).map((w) => { const x = this.gente.get(w); return { n: x.n, nombre: x.nombre, aspecto: x.aspecto }; }) });
     this.contarOjos(d.g, d.n);
     if (salaAntes && salaAntes !== salaDe(d)) this.salio(salaAntes); if (salaDe(d)) this.llego(d);
     // Un cambio de nombre también se ve en las tablas de ese día

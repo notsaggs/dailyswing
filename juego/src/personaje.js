@@ -1,6 +1,7 @@
 // El personaje: cabeza grande, manos sueltas, contorno grueso y sombra plana. Se arma con las piezas del vestuario. Mira hacia -z.
 import * as THREE from 'three';
 import { PIELES, PELOS, TELAS, dibujarCara, dibujarNumero, sanear } from './aspecto.js';
+import { crearAdornos } from './adornos.js';
 
 // Dos tonos nada más: luz y sombra
 const tonos = new THREE.DataTexture(new Uint8Array([120, 120, 255, 255]), 4, 1, THREE.RedFormat); tonos.needsUpdate = true;
@@ -108,7 +109,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   manos.forEach((m, i) => m.position.set(i ? 0.56 : -0.56, -0.1, 0));
 
   const soga = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), matF || new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3cf').multiplyScalar(1.1) }));
-  esc.add(soga);
+  esc.add(soga); const adornos = fantasma ? null : crearAdornos(esc);
   const bufanda = fantasma ? [] : [tela(esc, { n: 9, largo: 0.105, ancho: (k) => 0.1 + k * 0.035, cols: 2, curva: 0.15, borde: 0.036 })];
   const capa = fantasma ? [] : [tela(esc, { n: 9, largo: 0.108, ancho: (k) => 0.2 + Math.sqrt(k) * 0.23, cols: 6, curva: 0.42, borde: 0.036 })];
   const colas = [...bufanda, ...capa];
@@ -123,7 +124,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   };
   let sueltos = [], conColas = [], visible = true;
   function vestir(aspecto) {
-    const a = sanear(aspecto); sueltos.forEach((o) => { o.removeFromParent(); o.geometry?.dispose(); if (o.material && o.material !== contorno && o.material !== pintura && o.material !== matF) { o.material.map?.dispose(); o.material.dispose(); } }); sueltos = [];
+    const a = sanear(aspecto); adornos?.vestir(a); sueltos.forEach((o) => { o.removeFromParent(); o.geometry?.dispose(); if (o.material && o.material !== contorno && o.material !== pintura && o.material !== matF) { o.material.map?.dispose(); o.material.dispose(); } }); sueltos = [];
     const color = (i) => TELAS[i], piel = PIELES[a.piel], pelo = PELOS[a.pelo], tono = color(a.tono), arriba = color(a.remera), claro = a.remera === 9 ? '#8b93a8' : '#fff6e6';
     const pieza = (padre, geo, c, x = 0, y = 0, z = 0, k = [1, 1, 1], sinBorde) => {
       const m = new THREE.Mesh(geo, matF || toon({ color: c })); m.position.set(x, y, z); m.scale.set(...k); padre.add(m); sueltos.push(m);
@@ -271,7 +272,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   }
   const sinCifras = () => cifras?.forEach((l) => l.forEach((s) => (s.visible = false)));
 
-  function poner(p, vel, gancho, piso, dt, t, { dash = false, cam = null, gesto = 0 } = {}) {
+  function poner(p, vel, gancho, piso, dt, t, { dash = false, cam = null, gesto = 0, viento = null } = {}) {
     g.position.copy(p); if (gesto !== gAntes) { gAntes = gesto; tG = 0; if (gesto) vuelta = 0; } tG += dt; const actua = !dash && !gancho && baila[gesto];
     const h = Math.hypot(vel.x, vel.z), v = vel.length();
     if (h > 1.5) fr.lerp(tmp.set(vel.x / h, 0, vel.z / h), 1 - Math.exp(-dt * 11)).normalize();
@@ -308,21 +309,24 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     const suave = 1 - Math.exp(-dt * 12); meneo += (metaM - meneo) * suave; vira += (metaV - vira) * suave; cuerpo.rotation.z = meneo; cuerpo.rotation.y = vira;
     alas.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.35 + Math.sin(t * (piso ? 3 : 13)) * (piso ? 0.12 : 0.45)); });
     g.updateMatrixWorld(true);
-    soga.visible = !!gancho && g.visible;
-    if (gancho) {
+    soga.visible = !!gancho && g.visible && !adornos?.hilo;
+    if (gancho && adornos?.hilo) adornos.tender(manos[1].getWorldPosition(agarre), g.visible ? gancho : null, t);
+    else if (gancho) {
       manos[1].getWorldPosition(agarre); tmp.copy(gancho).sub(agarre); const l = tmp.length();
       soga.position.copy(agarre).addScaledVector(tmp, 0.5); soga.quaternion.setFromUnitVectors(eje, tmp.normalize()); soga.scale.set(0.05, l, 0.05);
     }
     if (actua && gesto === 5 && cam) numerar(cam, tG <= dt); else if (cifras) sinCifras();
+    if (!gancho) adornos?.tender(null, null, t);
     if (cam) {
+      adornos?.mover(g.position, cuerpo.localToWorld(agarre.set(0, 0.02, 0.3)), cam, dt, t, vel, g.visible, viento, dash);
       conColas.forEach((c) => c.mover(cuerpo.localToWorld(c === capa[0] ? agarre.set(0, 0.29, 0.25) : agarre.set(-0.1, 0.31, 0.27)), cuerpo, dt, t, v));
-      estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26; c.mover(agarre, cam, dt); });
+      estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26 && !adornos?.estela; c.mover(agarre, cam, dt); });
     }
   }
   return {
     g, poner, vestir, voltear: () => { vuelta = 1; },
     mirar(yaw) { fr.set(-Math.sin(yaw), 0, -Math.cos(yaw)); frAntes.copy(fr); ladeo = 0; vuelta = 0; },
-    ver(s) { g.visible = visible = s; if (!s) { soga.visible = false; sinCifras(); } colas.forEach((c) => (c.m.visible = s && conColas.includes(c))); if (!s) estelas.forEach((c) => (c.m.visible = false)); },
-    reset(p) { colas.forEach((c) => c.reset(p)); estelas.forEach((c) => c.reset(p)); vuelta = 0; },
+    ver(s) { g.visible = visible = s; if (!s) { soga.visible = false; sinCifras(); adornos?.apagar(); } colas.forEach((c) => (c.m.visible = s && conColas.includes(c))); if (!s) estelas.forEach((c) => (c.m.visible = false)); },
+    reset(p) { colas.forEach((c) => c.reset(p)); estelas.forEach((c) => c.reset(p)); adornos?.reset(p); vuelta = 0; },
   };
 }

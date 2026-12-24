@@ -13,7 +13,7 @@ const enRed = process.argv.includes('--red');
 const puerto = Number(process.env.PORT) || 5180, puertoVivo = puerto + 1;
 
 // La parte en línea corre en el simulador de Cloudflare, igual que publicada. PRUEBAS permite rankear cualquier fecha.
-const vivo = spawn(process.execPath, [path.join(base, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(puertoVivo), '--var', 'PRUEBAS:si', '--show-interactive-dev-session=false'], { cwd: base, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const vivo = spawn(process.execPath, [path.join(base, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(puertoVivo), '--var', 'PRUEBAS:si', '--var', 'KOFI_TOKEN:token-de-prueba', '--var', 'KOFI_PRODUCTOS:hilos=prueba1,orgullo=prueba2,paises=prueba3', '--show-interactive-dev-session=false'], { cwd: base, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
 vivo.on('error', (e) => console.log('Sin parte en línea:', e.message));
 for (const s of [vivo.stdout, vivo.stderr]) s.on('data', (d) => process.stdout.write('[en línea] ' + d));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { vivo.kill(); process.exit(); });

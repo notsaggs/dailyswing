@@ -1,8 +1,10 @@
 // Panel del vestuario: solapas, muestras de color y miniaturas hechas con el propio personaje.
 import * as THREE from 'three';
-import { PIELES, PELOS, TELAS, TINTAS, BORDES, LETRAS, ANIMACIONES, PARTES, cargar, guardar, alAzar } from './aspecto.js';
+import { PIELES, PELOS, TELAS, TINTAS, BORDES, LETRAS, ANIMACIONES, PARTES, TIENDA, ORGULLO, PAISES, cargar, guardar, alAzar } from './aspecto.js';
+import { dibujar } from './banderas.js';
 import { crearPersonaje } from './personaje.js';
 import { T as tr } from './idioma.js';
+import { crearTienda } from './tienda.js';
 import { ponerNombre, ARCOIRIS } from './rotulo.js';
 
 const SOLAPAS = [
@@ -11,19 +13,24 @@ const SOLAPAS = [
   ['Outfit|Ropa', [['Top|Arriba', 'prenda'], ['Number|Número', 'numero'], ['Top color|Color de arriba', 'remera', TELAS], ['Shorts|Short', 'short', TELAS], ['Shoes|Zapatillas', 'zapas', TELAS]]],
   ['Extras', [['Head|En la cabeza', 'cabeza'], ['Back|En la espalda', 'espalda'], ['Color', 'tono', TELAS]]],
   ['Name|Nombre', [['Font|Letra', 'nletra'], ['Color', 'ncolor', TINTAS], ['Outline|Borde', 'nborde', BORDES], ['Animation|Animación', 'nanima']]],
+  ['Effects|Efectos', [['Ropes|Hilos', 'hilo', null, 0, Infinity, 'hilos'], ['Pride flags|Banderas del orgullo', 'estela', null, ORGULLO, PAISES, 'orgullo'], ['Country flags|Banderas de países', 'estela', null, PAISES, Infinity, 'paises'], ['Auras, not on sale yet|Auras, todavía no se venden', 'aura', null, 0, Infinity, 'prueba'], ['Trails, not on sale yet|Estelas, todavía no se venden', 'estela', null, 0, ORGULLO, 'prueba']]],
 ];
+const LUCE = ['hilo', 'estela', 'aura'], EFECTOS = SOLAPAS.length - 1;
 
 export function crearVestuario(render, raiz, alCambiar) {
-  let a = cargar(), solapa = 0;
+  let a = cargar(), puesto = a, solapa = 0, abierto = false; // puesto: lo último que puede usar; a también incluye lo que se está probando
+  const tienda = crearTienda((foco) => { if (!abierto) return; pintar(); if (foco) { cuerpo.scrollTop = tienda.pantalla() ? 0 : cuerpo.scrollTop; cuerpo.querySelector('.caja button')?.focus({ preventScroll: true }); } });
 
   // ---------- Miniaturas ----------
   const T = 112, esc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30), rt = new THREE.WebGLRenderTarget(T, T, { samples: 4 });
   esc.add(new THREE.HemisphereLight('#ffffff', '#ffe2c0', 2.4)); const luz = new THREE.DirectionalLight('#ffffff', 3.2); luz.position.set(-3, 4, -6); esc.add(luz);
   const modelo = crearPersonaje(esc, { aspecto: a }), cero = new THREE.Vector3(), bytes = new Uint8Array(T * T * 4), curva = Uint8ClampedArray.from({ length: 256 }, (_, i) => 255 * (i / 255) ** (1 / 2.2));
+  const techo = new THREE.Vector3(0.75, 7, 0), corre = new THREE.Vector3(17, 0, 0), va = new THREE.Vector3();
   function miniatura(lienzo, aspecto, k) {
-    modelo.vestir(aspecto); modelo.ver(true); modelo.reset(cero);
-    for (let i = 0; i < 25; i++) modelo.poner(cero, cero, null, true, 0.05, 0, { cam: cam.position });
-    if (k === 'espalda') { cam.position.set(1.6, 1.1, 5.6); cam.lookAt(0, 0.12, 0); }
+    modelo.vestir({ ...aspecto, ...Object.fromEntries(LUCE.map((x) => [x, x === k ? aspecto[x] : 0])) }); modelo.ver(true); modelo.reset(cero);
+    if (k === 'hilo') { cam.position.set(0, 1.55, -4.3); cam.lookAt(0.15, 1.45, 0); modelo.mirar(0); } else if (k === 'estela') { cam.position.set(0.6, 0.9, -8.6); cam.lookAt(-0.95, 0.12, 0); } else if (k === 'aura') { cam.position.set(0, 0.5, -6.9); cam.lookAt(0, 0.24, 0); modelo.mirar(0); } else modelo.mirar(0);
+    for (let i = 0; i < 25; i++) { const e = k === 'estela'; modelo.poner(e ? va.set((i - 24) * 0.68, Math.sin((i - 24) * 0.22) * 0.5, 0) : cero, e ? corre : cero, k === 'hilo' ? techo : null, !e && k !== 'hilo', e ? 0.04 : 0.05, 3 + i * 0.04, { cam: cam.position }); }
+    if (LUCE.includes(k)) ; else if (k === 'espalda') { cam.position.set(1.6, 1.1, 5.6); cam.lookAt(0, 0.12, 0); }
     else if (k === 'prenda') { cam.position.set(-1.3, 0.55, -3.4); cam.lookAt(0, 0.02, 0); }
     else if (k === 'corte' || k === 'cabeza') { cam.position.set(-1.5, 1.2, -3.5); cam.lookAt(0, 0.86, 0); }
     else { cam.position.set(0, 0.76, -2.35); cam.lookAt(0, 0.69, 0); }
@@ -39,24 +46,27 @@ export function crearVestuario(render, raiz, alCambiar) {
   let cola = [], turno = 0;
   // Las miniaturas se hacen de a pocas por cuadro, para que elegir sea instantáneo
   function hacer() { const hasta = performance.now() + 9; while (cola.length && performance.now() < hasta) { const [c, k, i] = cola.shift(); miniatura(c, { ...a, [k]: i, ...(k === 'corte' ? { cabeza: 0 } : {}) }, k); } turno = cola.length ? requestAnimationFrame(hacer) : 0; }
-  function refrescar(salvo) { cola = [...cuerpo.querySelectorAll('canvas')].map((c) => [c, c.dataset.k, Number(c.dataset.i)]).filter(([, k]) => k !== salvo); if (!turno && cola.length) turno = requestAnimationFrame(hacer); }
+  function refrescar(salvo) { cola = [...cuerpo.querySelectorAll('canvas[data-k]')].map((c) => [c, c.dataset.k, Number(c.dataset.i)]).filter(([, k]) => k !== salvo); if (!turno && cola.length) turno = requestAnimationFrame(hacer); }
   // Las letras y animaciones se eligen viéndolas, con el color y el borde puestos
   const MUESTRAS = { nletra: LETRAS, nanima: ANIMACIONES };
   function muestras() {
-    for (const b of cuerpo.querySelectorAll('.letreros button')) { const k = b.dataset.k, i = Number(b.dataset.i); ponerNombre(b, tr(MUESTRAS[k][i]), [k === 'nletra' ? i : a.nletra, a.ncolor, a.nborde, k === 'nanima' ? i : a.nanima === ARCOIRIS ? ARCOIRIS : 0], k === 'nanima'); }
+    for (const b of cuerpo.querySelectorAll('.letreros button[data-k]')) { const k = b.dataset.k, i = Number(b.dataset.i); ponerNombre(b, tr(MUESTRAS[k][i]), [k === 'nletra' ? i : a.nletra, a.ncolor, a.nborde, k === 'nanima' ? i : a.nanima === ARCOIRIS ? ARCOIRIS : 0], k === 'nanima'); }
     const c = cuerpo.querySelector('[data-k=ncolor]'); if (c) c.closest('fieldset').hidden = a.nanima === ARCOIRIS; // el arcoíris ya trae sus colores
   }
+  // Lo que no compró se puede probar en el vestuario, pero al salir vuelve lo que tenía
+  function anotar() { const s = tienda.permitido(a), antes = tienda.permitido(puesto); for (const k of LUCE) if (s[k] !== a[k]) s[k] = antes[k]; puesto = s; guardar(s); }
   function cambiar(n, salvo) {
-    a = n; guardar(a); alCambiar(a);
+    a = n; anotar(); alCambiar(a);
     cuerpo.querySelectorAll('[data-k]:not(canvas)').forEach((b) => b.setAttribute('aria-pressed', a[b.dataset.k] === Number(b.dataset.i))); const n1 = cuerpo.querySelector('.numero input'); if (n1) { n1.value = a.numero; n1.closest('fieldset').hidden = a.prenda !== 0; }
     muestras(); refrescar(salvo);
   }
   const poner = (k, v) => cambiar({ ...a, [k]: v }, k);
   function pintar() {
     const foco = document.activeElement?.dataset?.clave, alto = cuerpo.scrollTop;
-    pestanas.replaceChildren(...SOLAPAS.map(([n], i) => { const b = document.createElement('button'); b.textContent = tr(n); b.dataset.clave = 's' + i; b.setAttribute('aria-pressed', i === solapa); b.onclick = () => { solapa = i; pintar(); cuerpo.scrollTop = 0; }; return b; }));
-    cuerpo.replaceChildren(...SOLAPAS[solapa][1].map(([titulo, k, colores]) => {
-      const f = document.createElement('fieldset'), l = document.createElement('legend'), d = document.createElement('div'); l.textContent = tr(titulo); f.append(l, d);
+    if (solapa === EFECTOS && !tienda.hay()) solapa = 0; const compra = solapa === EFECTOS && tienda.pantalla();
+    pestanas.replaceChildren(...SOLAPAS.slice(0, tienda.hay() ? undefined : EFECTOS).map(([n], i) => { const b = document.createElement('button'); b.textContent = tr(n); b.dataset.clave = 's' + i; b.setAttribute('aria-pressed', i === solapa); b.onclick = () => { solapa = i; tienda.salir(); pintar(); cuerpo.scrollTop = 0; }; return b; }));
+    cuerpo.replaceChildren(...(solapa === EFECTOS && !compra ? tienda.mudada() : []), ...(compra ? [compra] : SOLAPAS[solapa][1].filter((x) => (x[5] === 'prueba' ? tienda.prueba() : !TIENDA[x[5]] || tienda.vende(x[5]))).map(([titulo, k, colores, desde = 0, hasta = Infinity, conjunto]) => {
+      const f = document.createElement('fieldset'), l = document.createElement('legend'), d = document.createElement('div'); l.textContent = tr(titulo); f.append(l, ...(conjunto && conjunto !== 'prueba' ? [tienda.oferta(conjunto)] : []), d);
       if (k === 'numero') {
         d.className = 'numero'; f.hidden = a.prenda !== 0; // solo la remera con número lo lleva
         const n = document.createElement('input'); n.inputMode = 'numeric'; n.maxLength = 2; n.value = a.numero; n.setAttribute('aria-label', tr('Shirt number|Número de la camiseta')); n.dataset.clave = 'numero';
@@ -64,16 +74,22 @@ export function crearVestuario(render, raiz, alCambiar) {
         const paso = (t, s, nombre) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', nombre); b.dataset.clave = 'n' + s; b.onclick = () => poner('numero', (a.numero + s + 100) % 100); return b; };
         d.append(paso('−', -1, tr('Previous number|Número anterior')), n, paso('+', 1, tr('Next number|Número siguiente'))); return f;
       }
-      d.className = colores ? (k[0] === 'n' ? 'colores finos' : 'colores') : MUESTRAS[k] ? 'letreros' : 'piezas';
+      const bandera = desde >= ORGULLO; d.className = bandera ? 'banderas' : colores ? (k[0] === 'n' ? 'colores finos' : 'colores') : MUESTRAS[k] ? 'letreros' : 'piezas';
       (colores || MUESTRAS[k] || PARTES[k]).forEach((v, i) => {
-        const b = document.createElement('button'); b.dataset.clave = k + i; b.dataset.k = k; b.dataset.i = i; b.setAttribute('aria-pressed', a[k] === i); b.onclick = () => poner(k, i);
-        if (colores) { b.style.setProperty('--c', v); b.setAttribute('aria-label', `${tr(titulo)}, color ${i + 1}`); } else if (!MUESTRAS[k]) { const c = document.createElement('canvas'); c.width = c.height = T; c.dataset.k = k; c.dataset.i = i; b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
-        d.append(b);
+        if (i < desde || i >= hasta) return; const b = document.createElement('button'); b.dataset.clave = k + i; b.dataset.k = k; b.dataset.i = i; b.setAttribute('aria-pressed', a[k] === i); b.onclick = () => poner(k, i);
+        if (colores) { b.style.setProperty('--c', v); b.setAttribute('aria-label', `${tr(titulo)}, color ${i + 1}`); } else if (bandera) { const c = document.createElement('canvas'); c.width = 132; c.height = 88; dibujar(i - ORGULLO, c.getContext('2d'), 132, 88); b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
+        else if (!MUESTRAS[k]) { const c = document.createElement('canvas'); c.width = c.height = T; c.dataset.k = k; c.dataset.i = i; b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
+        if (tienda.cerrado(k, i)) { b.classList.add('cerrado'); b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('not bought yet|sin comprar')}`); } d.append(b);
       });
       return f;
-    }));
+    })), ...(solapa === EFECTOS && !compra ? [tienda.pie()] : []));
     muestras(); refrescar(); cuerpo.scrollTop = alto; if (foco) raiz.querySelector(`[data-clave="${foco}"]`)?.focus({ preventScroll: true });
   }
-  raiz.querySelector('#azar').onclick = () => { cambiar(alAzar()); };
-  return { abrir: pintar, aspecto: () => a, enNombre: () => solapa === SOLAPAS.length - 1 };
+  raiz.querySelector('#azar').onclick = () => { cambiar({ ...alAzar(), ...Object.fromEntries(LUCE.map((k) => [k, a[k]])) }); };
+  return {
+    abrir() { abierto = true; pintar(); }, cerrar() { abierto = false; tienda.salir(); if (a !== puesto) alCambiar(a = puesto); },
+    // Lo que contesta el servidor sobre las compras puede cambiar lo que tiene permitido
+    conectar: tienda.conectar, recibir(o) { tienda.recibir(o); if (o.t === 'sala' || o.t === 'mio') { anotar(); if (!abierto && LUCE.some((k) => a[k] !== puesto[k])) alCambiar(a = puesto); } },
+    aspecto: () => a, enNombre: () => solapa === EFECTOS - 1, enEfectos: () => solapa === EFECTOS,
+  };
 }

@@ -17,9 +17,27 @@ export const PARTES = {
   cara: ['None|Nada', 'Glasses|Anteojos', 'Sunglasses|Lentes de sol', 'Mustache|Bigote', 'Freckles|Pecas', 'Blush|Rubor', 'Bandage|Curita'],
   cabeza: ['None|Nada', 'Cap|Gorra', 'Headband|Vincha', 'Ears|Orejas', 'Halo|Aureola', 'Crown|Corona', 'Helmet|Casco'],
   espalda: ['None|Nada', 'Scarf|Bufanda', 'Cape|Capa', 'Wings|Alas', 'Backpack|Mochila'],
+  hilo: ['Classic|Clásico', 'Neon|Neón', 'Fire|Fuego', 'Lightning|Rayo', 'Rainbow|Arcoíris', 'Chain|Cadena', 'Candy|Caramelo', 'Vine|Enredadera', 'Gold chain|Cadena de oro', 'Ice|Hielo', 'Web|Telaraña', 'Hearts|Corazones'],
+  estela: ['Classic|Clásica', 'Comet|Cometa', 'Fire|Fuego', 'Blue fire|Fuego azul', 'Shadow|Sombra', 'Rainbow|Arcoíris', 'Stars|Estrellas', 'Petals|Pétalos', 'Hearts|Corazones',
+    'Pride|Orgullo', 'Trans', 'Bisexual', 'Pansexual', 'Lesbian|Lesbiana', 'Non-binary|No binaria', 'Asexual',
+    'Argentina', 'Brazil|Brasil', 'Chile', 'Colombia', 'Mexico|México', 'Peru|Perú', 'Uruguay', 'Spain|España', 'United States|Estados Unidos', 'Canada|Canadá', 'United Kingdom|Reino Unido', 'France|Francia', 'Germany|Alemania', 'Italy|Italia', 'Portugal', 'Japan|Japón'],
+  aura: ['None|Nada', 'Electric|Eléctrica', 'Hearts|Corazones', 'Stars|Estrellas', 'Snow|Nieve'],
 };
+export const ORGULLO = 9, PAISES = 16; // desde qué estela empiezan las banderas
+// Lo que se vende, por conjunto entero. precio en centavos de dólar; desde y hasta: qué opciones de esa parte trae
+export const TIENDA = {
+  hilos: { nombre: 'Ropes|Hilos', trae: '11 ropes|11 hilos', parte: 'hilo', desde: 1, hasta: PARTES.hilo.length, precio: 200 },
+  orgullo: { nombre: 'Pride flags|Banderas del orgullo', trae: '7 flag trails|7 estelas de bandera', parte: 'estela', desde: ORGULLO, hasta: PAISES, precio: 200 },
+  paises: { nombre: 'Country flags|Banderas de países', trae: '16 flag trails|16 estelas de bandera', parte: 'estela', desde: PAISES, hasta: PARTES.estela.length, precio: 200 },
+};
+// En qué conjunto viene una opción. null: es gratis; undefined: todavía no se vende
+export const conjuntoDe = (k, i) => (!['hilo', 'estela', 'aura'].includes(k) || !i ? null : Object.keys(TIENDA).find((p) => { const t = TIENDA[p]; return t.parte === k && i >= t.desde && i < t.hasta; }));
+// Saca lo que no compró. prueba: deja ver también lo que todavía no se vende
+export function permitido(a, tiene, prueba) {
+  const s = { ...a }; for (const k of ['hilo', 'estela', 'aura']) { const p = conjuntoDe(k, a[k]); if (p === undefined ? !prueba : p && !tiene.includes(p)) s[k] = 0; } return s;
+}
 const LARGO = { piel: PIELES.length, pelo: PELOS.length, remera: TELAS.length, short: TELAS.length, zapas: TELAS.length, tono: TELAS.length, numero: 100, nletra: LETRAS.length, ncolor: TINTAS.length, nborde: BORDES.length, nanima: ANIMACIONES.length, ...Object.fromEntries(Object.entries(PARTES).map(([k, v]) => [k, v.length])) };
-const INICIAL = { piel: 1, ojos: 0, boca: 1, corte: 1, pelo: 1, prenda: 0, remera: 0, short: 6, zapas: 9, numero: 7, cara: 0, cabeza: 0, espalda: 1, tono: 2, nletra: 0, ncolor: 0, nborde: 0, nanima: 0 };
+const INICIAL = { piel: 1, ojos: 0, boca: 1, corte: 1, pelo: 1, prenda: 0, remera: 0, short: 6, zapas: 9, numero: 7, cara: 0, cabeza: 0, espalda: 1, tono: 2, nletra: 0, ncolor: 0, nborde: 0, nanima: 0, hilo: 0, estela: 0, aura: 0 };
 
 export function sanear(a) {
   const s = { ...INICIAL };

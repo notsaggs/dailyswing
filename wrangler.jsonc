@@ -7,6 +7,8 @@
   "preview_urls": false,
   "routes": [{ "pattern": "dailyswing.lol", "custom_domain": true }, { "pattern": "www.dailyswing.lol", "custom_domain": true }],
   "triggers": { "crons": ["11 0 * * *"] },
+  // Productos de Ko-fi: lo que sigue a ko-fi.com/s/. La tienda abre recién con el secreto KOFI_TOKEN
+  "vars": { "KOFI_PRODUCTOS": "hilos=e880c78c4a,orgullo=f3a64b7875,paises=b5e35bebd6" },
   "assets": { "directory": "./juego", "run_worker_first": ["/api/*"] },
   "durable_objects": { "bindings": [{ "name": "MUNDO", "class_name": "Mundo" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mundo"] }]
