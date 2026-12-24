@@ -62,10 +62,12 @@ for (const [body, method] of [['data=no', 'POST'], ['x'.repeat(30000), 'POST'], 
 await pide(k, mail); assert.equal((await k.espera('sincodigo')).correo, true);
 const p1 = await avisar(['PRUEBA2'], null, { email: mail }); await avisar(['prueba2'], null, { email: mail, kofi_transaction_id: p1.tx }); // el mismo aviso dos veces
 await pide(k, azar()); assert.equal((await k.espera('sincodigo')).correo, true); await pide(k, `  ${mail.toUpperCase()} `); const llego = await k.espera('mio'); assert.deepEqual([llego.tiene, llego.nuevo], [['orgullo'], 'orgullo']);
-const l = await entrar({}); await pide(l, mail); assert.equal((await l.espera('sincodigo')).correo, true, 'el correo sirve una vez'); await pide(l, p1.tx); assert.equal((await l.espera('sincodigo')).usado, true);
+const l = await entrar({}); await pide(l, mail); assert.equal((await l.espera('sincodigo')).correo, true, 'el correo sirve una vez'); await pide(l, crypto.randomUUID()); assert.equal((await l.espera('sincodigo')).usado, undefined);
 // Otra compra con el mismo correo se suma. También vale el número de transacción, aunque peguen el enlace entero
 await avisar(['prueba1'], null, { email: mail }); await pide(k, mail); assert.deepEqual((await k.espera('mio')).tiene, ['orgullo', 'hilos']);
-const p2 = await avisar(['prueba3'], null, { email: null }); await pide(k, `https://ko-fi.com/x?txid=${p2.tx}`); assert.deepEqual((await k.espera('mio')).tiene, ['orgullo', 'hilos', 'paises']);
+const p2 = await avisar(['prueba3'], null, { email: null }); await pide(k, `https://ko-fi.com/x?txid=${p2.tx}`); assert.deepEqual((await k.espera('mio')).tiene, ['orgullo', 'hilos', 'paises']); await pide(k, p2.tx); assert.equal((await k.espera('sincodigo')).usado, true, 'el número sirve una vez');
+// Con el número de transacción, quien pagó recupera lo que otro reclamó con su correo; el otro conserva lo demás
+const q = await entrar({}); await pide(q, p1.tx); assert.deepEqual((await q.espera('mio')).tiene, ['orgullo']); const sin = await k.espera('mio'); assert.deepEqual([sin.quitado, sin.tiene], [true, ['hilos', 'paises']]);
 // Dos compras juntas antes de reclamar llegan las dos
 const dos = azar(); await avisar(['prueba1'], null, { email: dos }); await avisar(['prueba3'], null, { email: dos }); await pide(l, dos); assert.deepEqual((await l.espera('mio')).tiene.sort(), ['hilos', 'paises']);
 console.log('tienda bien: Ko-fi, catálogo, bloqueo, compra, órdenes ajenas y repetidas, mudanza, suma y códigos viejos'); process.exit();

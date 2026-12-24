@@ -11,7 +11,7 @@ globalThis.WebSocketRequestResponsePair = class {};
 const { Mundo } = await import('../servidor/worker.js');
 let reloj = Date.UTC(2031, 0, 5, 12), alarma = null; Date.now = () => reloj;
 const db = new DatabaseSync(':memory:'), exec = (q, ...v) => { if (!v.length && /;\s*\S/.test(q)) { db.exec(q); return []; } const s = db.prepare(q); return /^\s*SELECT/i.test(q) ? s.all(...v) : (s.run(...v), []); };
-const conexiones = [], ctx = { storage: { sql: { exec }, setAlarm: (t) => { alarma = t; }, deleteAlarm: () => { alarma = null; } }, setWebSocketAutoResponse() {}, getWebSockets: () => conexiones };
+const conexiones = [], ctx = { storage: { sql: { exec }, setAlarm: (t) => { alarma = t; }, deleteAlarm: () => { alarma = null; } }, setWebSocketAutoResponse() {}, getWebSockets: () => conexiones, getTags: () => ['ip:local'] };
 let mundo = new Mundo(ctx, {});
 async function avanzar(ms) { const fin = reloj + ms; while (alarma !== null && alarma <= fin) { reloj = Math.max(reloj, alarma); alarma = null; await mundo.alarm(); } reloj = fin; }
 let nIds = 0;

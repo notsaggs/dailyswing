@@ -38,7 +38,7 @@ export function crearTienda(pintar) {
       if (o.t === 'sala') return pintar();
       clearTimeout(espera);
       if (o.t === 'pago') return ir({ en: 'pago', p: o.p, orden: o.orden, precio: o.precio, url: o.url });
-      if (o.t === 'sincodigo') { aviso = o.correo ? tr('No new payment with that email yet. It can take a minute to arrive. Use the one on your PayPal or Ko-fi receipt.|Todavía no hay un pago nuevo con ese correo. Puede tardar un minuto. Usa el que figura en tu recibo de PayPal o Ko-fi.') : o.usado ? tr('That payment was already used. Enter your purchase code instead.|Ese pago ya se usó. Escribe tu código de compra.') : tr('That code doesn\'t match any purchase. Check it and try again.|Ese código no es de ninguna compra. Revísalo y prueba otra vez.'); return pintar(); }
+      if (o.t === 'sincodigo') { aviso = o.espera ? tr('Too many tries. Wait an hour and try again.|Demasiados intentos. Espera una hora y prueba otra vez.') : o.correo ? tr('No new payment with that email yet. It can take a minute to arrive. Use the one on your PayPal or Ko-fi receipt.|Todavía no hay un pago nuevo con ese correo. Puede tardar un minuto. Usa el que figura en tu recibo de PayPal o Ko-fi.') : o.usado ? tr('That payment was already used. Enter your purchase code instead.|Ese pago ya se usó. Escribe tu código de compra.') : tr('That code doesn\'t match any purchase. Check it and try again.|Ese código no es de ninguna compra. Revísalo y prueba otra vez.'); return pintar(); }
       if (o.t === 'mio') { escrito = ''; ir(o.nuevo || o.recuperado ? { en: 'listo', p: o.nuevo } : null); }
     },
     // Lo que va debajo del título de cada conjunto

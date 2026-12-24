@@ -8,6 +8,8 @@ import { sanear, estiloNombre, permitido, TIENDA } from '../juego/src/aspecto.js
 import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje, claveNombre, LARGO_NOMBRE } from '../juego/src/nombre.js';
 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, GUARDA_NOMBRE = 60 * DIA;
+// Lo que se acepta de una misma conexión a internet: jugadores nuevos, salas nuevas y códigos errados por hora, y jugadores distintos en el ranking de cada mapa
+const HORA = 3600e3, MAX_NUEVOS = 30, MAX_SALAS = 40, MAX_FALLOS = 15, MAX_MARCAS = 8;
 // Partidas de una sala: cuántas rondas, lo que dura cada una como mucho (en tics de 1/120 s) y las esperas, en milisegundos
 const RONDAS = 10, MAX_RONDAS = 20, LIMITE = 90 * 120, CARGA = 30e3, CUENTA = 4e3, COLCHON = 2e3, ENTRE = 9e3, ULTIMO = 30e3, CORTE = 7e3, MAX_JUGADORES = 24;
 // Partidas públicas: salas online1, online2… a las que entra cualquiera. Siempre hay una andando
@@ -31,8 +33,10 @@ const resumen = async (x) => new Uint8Array(await crypto.subtle.digest('SHA-256'
 async function kofi(req, env) {
   if (!env.KOFI_TOKEN) return new Response('No encontrado', { status: 404 });
   if (req.method !== 'POST' || Number(req.headers.get('Content-Length')) > 20_000) return new Response('Pedido inválido', { status: 400 });
-  let o; try { const t = await req.text(); if (t.length > 20_000) throw 0; o = JSON.parse(new URLSearchParams(t).get('data')); } catch {} if (!o || typeof o !== 'object') return new Response('Pedido inválido', { status: 400 });
+  let o; try { let t = ''; const d = new TextDecoder(); for await (const x of req.body) { t += d.decode(x, { stream: true }); if (t.length > 20_000) throw 0; } o = JSON.parse(new URLSearchParams(t).get('data')); } catch {} if (!o || typeof o !== 'object') return new Response('Pedido inválido', { status: 400 });
   if (!crypto.subtle.timingSafeEqual(await resumen(String(o.verification_token)), await resumen(env.KOFI_TOKEN))) return new Response('Token inválido', { status: 403 });
+  // No es de Ko-fi: lo manda herramientas/tienda.mjs cuando se devuelve la plata
+  if (o.type === 'Dailyswing quitar') return new Response(await env.MUNDO.get(env.MUNDO.idFromName('mundo')).quitar(pelar(o.kofi_transaction_id)));
   const codigos = new Map([...deKofi(env)].map(([p, c]) => [c.toLowerCase(), p])), productos = o.type === 'Shop Order' && Array.isArray(o.shop_items) ? [...new Set(o.shop_items.map((x) => codigos.get(String(x?.direct_link_code).toLowerCase())).filter(Boolean))] : [];
   const tx = pelar(o.kofi_transaction_id); if (productos.length && tx) await env.MUNDO.get(env.MUNDO.idFromName('mundo')).cobrado(tx, productos, typeof o.email === 'string' && o.email.includes('@') ? await huella(o.email, env.KOFI_TOKEN) : null);
   return new Response('ok');
@@ -40,6 +44,14 @@ async function kofi(req, env) {
 // Del correo de quien paga queda solo una huella con clave, para reconocerlo cuando lo escriba en el juego
 const huella = async (correo, clave) => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(correo.trim().toLowerCase())))].map((x) => x.toString(16).padStart(2, '0')).join(''); };
 const pelar = (x) => (typeof x === 'string' ? (x.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] ?? x).slice(0, 80).toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+
+// De qué conexión a internet viene, sin guardar la dirección: una huella que cambia cada día. En IPv6 cuenta la red entera, porque cada casa tiene millones de direcciones
+const redDe = (ip) => { if (!ip.includes(':')) return ip; const [a, b] = ip.split('::').map((x) => x.split(':').filter(Boolean)); return (b ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b] : a).slice(0, 4).map((x) => parseInt(x, 16)).join(':'); };
+const LOCAL = 'ip:local';
+async function conexion(req, env) {
+  const prueba = env.PRUEBAS === 'si', ip = prueba ? req.headers.get('X-IP-Prueba') : req.headers.get('CF-Connecting-IP') || '?'; // en la computadora no hay límites, salvo en las pruebas que los miran
+  return ip ? 'ip:' + (await huella(`${redDe(ip)}|${fechaDe(Date.now())}`, env.KOFI_TOKEN || 'sin tienda')).slice(0, 24) : LOCAL;
+}
 
 export default {
   async fetch(req, env) {
@@ -81,8 +93,9 @@ export class Mundo extends DurableObject {
       CREATE TABLE IF NOT EXISTS cuentas (codigo TEXT PRIMARY KEY, tiene TEXT, cuando INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS equipos (id TEXT PRIMARY KEY, codigo TEXT, cuando INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS ordenes (orden TEXT PRIMARY KEY, id TEXT, producto TEXT, precio INTEGER, estado TEXT, cuando INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS cuotas (clave TEXT PRIMARY KEY, n INTEGER, cuando INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS pagos (tx TEXT PRIMARY KEY, productos TEXT, id TEXT, cuando INTEGER) WITHOUT ROWID;`);
-    if (![...this.sql.exec("SELECT 1 FROM pragma_table_info('pagos') WHERE name = 'correo'")].length) this.sql.exec('ALTER TABLE pagos ADD COLUMN correo TEXT');
+    for (const x of ['correo', 'cuenta', 'via']) if (![...this.sql.exec("SELECT 1 FROM pragma_table_info('pagos') WHERE name = ?", x)].length) this.sql.exec(`ALTER TABLE pagos ADD COLUMN ${x} TEXT`);
     if (![...this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'nombres'")].length) { // la primera vez, los nombres son de quienes ya corrieron, por orden de llegada
       this.sql.exec('CREATE TABLE nombres (clave TEXT PRIMARY KEY, id TEXT, nombre TEXT, cuando INTEGER) WITHOUT ROWID; CREATE INDEX nombres_id ON nombres (id)');
       for (const x of [...this.sql.exec('SELECT id, nombre, cuando FROM carreras ORDER BY cuando')]) this.reservar(x.nombre, x.id, x.cuando);
@@ -90,13 +103,13 @@ export class Mundo extends DurableObject {
     try { this.sql.exec('ALTER TABLE salas ADD COLUMN unico INTEGER DEFAULT 0'); } catch {} // ya la tiene
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // no despierta al objeto
     // Al despertar, los jugadores conectados se recuperan de lo guardado en cada conexión
-    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.dias = new Map(); this.mundos = new Map(); this.charla = new WeakMap();
+    this.gente = new Map(); this.grupos = new Map(); this.ritmo = new Map(); this.tablas = new Map(); this.dias = new Map(); this.mundos = new Map(); this.charla = new WeakMap(); this.baldes = new Map();
     for (const ws of ctx.getWebSockets()) { const d = ws.deserializeAttachment(); if (d) this.sumar(ws, d); }
     this.salas = new Map([...this.sql.exec('SELECT sala, dueno, rondas, cuando, unico FROM salas')].map((x) => [x.sala, x])); this.partidas = new Map([...this.sql.exec('SELECT sala, datos FROM partidas')].map((x) => [x.sala, JSON.parse(x.datos)]));
   }
 
   async fetch(req) {
-    const ip = 'ip:' + (req.headers.get('CF-Connecting-IP') || 'local');
+    const ip = await conexion(req, this.env);
     if (this.ctx.getWebSockets().length >= MAX_TOTAL || this.ctx.getWebSockets(ip).length >= MAX_POR_IP) return new Response('Lleno', { status: 503 });
     const [cliente, ws] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(ws, [ip]);
@@ -120,6 +133,19 @@ export class Mundo extends DurableObject {
     return r.f >= 0;
   }
 
+  ipDe(ws) { return this.ctx.getTags(ws)[0]; }
+  // Como puede, pero entre todas las pestañas de una misma conexión a internet
+  juntos(ws, que, tope, porMs, costo) {
+    const ip = this.ipDe(ws); if (ip === LOCAL) return true; const a = Date.now(), k = que + ip, r = this.baldes.get(k) || { f: tope, a }; r.f = Math.min(tope, r.f + (a - r.a) * porMs); r.a = a;
+    if (this.baldes.size > 2000) for (const [x, y] of this.baldes) if (a - y.a > 60e3) this.baldes.delete(x);
+    this.baldes.set(k, r); if (r.f < costo) return false; r.f -= costo; return true;
+  }
+  // Cuántas veces se hizo algo en esta hora o en este día. Queda guardado, para que no se borre cuando el objeto se duerme. Con suma en 0 solo pregunta
+  cuota(ws, que, max, ventana = HORA, suma = 1) {
+    const ip = this.ipDe(ws); if (ip === LOCAL) return true; const a = Date.now(), k = `${que}|${Math.floor(a / ventana)}|${ip}`, n = [...this.sql.exec('SELECT n FROM cuotas WHERE clave = ?', k)][0]?.n ?? 0; if (n >= max) return false;
+    if (suma) { if (!n) this.sql.exec('DELETE FROM cuotas WHERE cuando < ?', a - 2 * DIA); this.sql.exec('INSERT OR REPLACE INTO cuotas VALUES (?, ?, ?)', k, n + suma, a); } return true;
+  }
+
   webSocketMessage(ws, m) {
     if (typeof m !== 'string' || m.length > MAX_TEXTO) { this.sacar(ws); ws.close(1009, 'Mensaje inválido'); return; }
     let o; try { o = JSON.parse(m); } catch { return; }
@@ -127,7 +153,7 @@ export class Mundo extends DurableObject {
     const d = this.gente.get(ws);
     if (o.t === 'm') { if (d && m.length < 1500 && this.puede(ws, 1)) this.mover(ws, d, o); return; }
     if (o.t === 'estoy') { if (d && [0, 1, 2, 3].includes(o.c) && this.puede(ws, 1) && d.c !== o.c) { d.c = o.c; ws.serializeAttachment(d); } return; } // 0: en el menú, 1: corre, 2: en pausa, 3: mira
-    if (!this.puede(ws, ['carrera', 'ronda', 'recuperar'].includes(o.t) ? 12 : 4)) return;
+    const caro = ['carrera', 'ronda', 'recuperar'].includes(o.t); if (!this.puede(ws, caro ? 12 : ['ver', 'rival'].includes(o.t) ? 8 : 4) || caro && !this.juntos(ws, 'caro', 16, 0.001, 1)) return;
     if (o.t === 'hola') this.hola(ws, o);
     else if (d && o.t === 'carrera') this.carrera(ws, d, o);
     else if (d && o.t === 'ranking') this.mandar(ws, this.ranking(d, o.mapa));
@@ -156,11 +182,12 @@ export class Mundo extends DurableObject {
     this.sql.exec('DELETE FROM nombres WHERE id = ? OR cuando < ?', id, a - GUARDA_NOMBRE); this.sql.exec('INSERT OR REPLACE INTO nombres VALUES (?, ?, ?, ?)', clave, id, nombre, a); return true;
   }
   // Si el pedido está ocupado, sigue con el que ya tenía; si no tenía, el mismo con un número
-  nombrar(quiere, id) {
+  nombrar(ws, quiere, id) {
+    const nuevo = ![...this.sql.exec('SELECT 1 FROM nombres WHERE id = ?', id)].length; if (nuevo && !this.cuota(ws, 'nuevos', MAX_NUEVOS)) return { nombre: /^Guest [A-Z2-9]{5}$/.test(quiere) ? quiere : `Guest ${inventar(5)}` }; // juega igual, pero sin reservar otro nombre
     let n = limpiarNombre(quiere); if (!n || nombreFeo(n)) n = ''; if (n && this.reservar(n, id)) return { nombre: n };
     const mio = [...this.sql.exec('SELECT nombre FROM nombres WHERE id = ?', id)][0]?.nombre; if (mio && this.reservar(mio, id)) return { nombre: mio, ocupado: n || undefined };
     if (n) for (let i = 2; i < 100; i++) { const v = `${[...n].slice(0, LARGO_NOMBRE - 1 - String(i).length).join('').trim()} ${i}`; if (!nombreFeo(v) && this.reservar(v, id)) return { nombre: v, ocupado: n }; }
-    for (;;) { const v = inventarNombre(); if (this.reservar(v, id)) return { nombre: v, ocupado: n || undefined }; }
+    for (let i = 0; ; i++) { const v = i < 20 ? inventarNombre() : `Player ${inventar(7)}`; if (this.reservar(v, id)) return { nombre: v, ocupado: n || undefined }; } // los inventados son pocos: si están casi todos tomados, letras al azar
   }
   // ---------- Tienda ----------
   // Lo comprado queda en una cuenta sin datos personales: se llega a ella con un código, y equipos dice qué navegador la está usando
@@ -193,16 +220,34 @@ export class Mundo extends DurableObject {
   // La compra está en un solo navegador a la vez: al usarla en otro se va del anterior en el momento, también a la vista de los demás
   anotar(id, codigo) {
     const antes = [...this.sql.exec('SELECT id FROM equipos WHERE codigo = ? AND id <> ?', codigo, id)]; this.sql.exec('DELETE FROM equipos WHERE codigo = ?', codigo); this.sql.exec('INSERT OR REPLACE INTO equipos VALUES (?, ?, ?)', id, codigo, Date.now());
-    for (const x of antes) for (const [w, d] of this.gente) if (d.id === x.id) {
+    for (const x of antes) this.perdio(x.id);
+  }
+  // Si está conectado, deja de lucir en el momento lo que ya no tiene
+  perdio(id) {
+    for (const [w, d] of this.gente) if (d.id === id) {
       const m = this.mio(d.id); d.aspecto = permitido(d.aspecto, m.tiene, m.prueba); w.serializeAttachment(d);
       this.avisar(d.g, w, { t: 'entra', n: d.n, nombre: d.nombre, aspecto: d.aspecto }); this.mandar(w, { t: 'mio', ...m, quitado: true });
     }
   }
+  // La cuenta de un código, siguiendo los códigos viejos hasta el que vale
+  abrir(codigo) { for (;;) { const c = [...this.sql.exec('SELECT tiene FROM cuentas WHERE codigo = ?', codigo)][0], t = c && JSON.parse(c.tiene); if (typeof t !== 'string') return t && { codigo, tiene: t }; codigo = t; } }
+  // Le saca a quien reclamó un pago lo que ese pago le dio, salvo que lo tenga también por otro
+  retirar(x) {
+    const c = this.abrir(x.cuenta ?? this.mio(x.id).codigo ?? ''); if (!c) return; const suyos = JSON.parse(x.productos);
+    const otros = new Set([...this.sql.exec('SELECT cuenta, productos FROM pagos WHERE cuenta IS NOT NULL AND tx <> ?', x.tx)].flatMap((y) => (this.abrir(y.cuenta)?.codigo === c.codigo ? JSON.parse(y.productos) : [])));
+    this.sql.exec('UPDATE cuentas SET tiene = ? WHERE codigo = ?', JSON.stringify(c.tiene.filter((p) => !suyos.includes(p) || otros.has(p))), c.codigo); for (const e of [...this.sql.exec('SELECT id FROM equipos WHERE codigo = ?', c.codigo)]) this.perdio(e.id);
+  }
+  // Se devolvió la plata: ese pago deja de valer, lo haya reclamado alguien o no
+  quitar(tx) {
+    const x = [...this.sql.exec('SELECT * FROM pagos WHERE tx = ?', tx)][0]; if (!x) return 'no existe'; if (x.id) this.retirar(x);
+    this.sql.exec("UPDATE pagos SET productos = '[]', correo = NULL WHERE tx = ?", tx); return 'quitado';
+  }
+  fallo(ws, mas) { this.cuota(ws, 'fallos', MAX_FALLOS); this.mandar(ws, { t: 'sincodigo', ...mas }); }
   // Lo que ya tenía este navegador se suma a la cuenta del código, y su código viejo pasa a llevar a la misma cuenta: si quedara suelto, la compra se podría duplicar
   recuperar(ws, d, codigo) {
+    if (!this.cuota(ws, 'fallos', MAX_FALLOS, HORA, 0)) return this.mandar(ws, { t: 'sincodigo', espera: true });
     if (typeof codigo === 'string' && codigo.includes('@')) return this.porCorreo(ws, d, codigo.slice(0, 254));
-    const abrir = (k) => { const c = [...this.sql.exec('SELECT tiene FROM cuentas WHERE codigo = ?', k)][0]; return c && JSON.parse(c.tiene); };
-    codigo = typeof codigo === 'string' ? pelar(codigo.slice(0, 200)) : ''; let t = abrir(codigo); while (typeof t === 'string') t = abrir(codigo = t); if (!t) return this.reclamar(ws, d, codigo);
+    codigo = typeof codigo === 'string' ? pelar(codigo.slice(0, 200)) : ''; const c = this.abrir(codigo); if (!c) return this.reclamar(ws, d, codigo); const t = c.tiene; codigo = c.codigo;
     const m = this.mio(d.id); if (m.codigo !== codigo) {
       if (m.codigo) { this.sql.exec('UPDATE cuentas SET tiene = ? WHERE codigo = ?', JSON.stringify([...new Set([...t, ...m.tiene])]), codigo); this.sql.exec('UPDATE cuentas SET tiene = ? WHERE codigo = ?', JSON.stringify(codigo), m.codigo); }
       this.anotar(d.id, codigo);
@@ -210,23 +255,26 @@ export class Mundo extends DurableObject {
     this.mandar(ws, { t: 'mio', ...this.mio(d.id), recuperado: true });
   }
 
-  // Cada pago se reclama una sola vez, y desde ahí manda el código de compra
+  // Cada pago se reclama una sola vez, y desde ahí manda el código de compra. El número de transacción solo lo tiene quien pagó,
+  // así que si alguien se adelantó con su correo, le gana
   reclamar(ws, d, tx) {
-    const x = [...this.sql.exec('SELECT tx, productos, id FROM pagos WHERE tx = ?', tx)][0]; if (!x || x.id) return this.mandar(ws, { t: 'sincodigo', usado: !!x || undefined });
-    this.dar(ws, d, [x]);
+    const x = [...this.sql.exec('SELECT * FROM pagos WHERE tx = ?', tx)][0]; if (!x || x.productos === '[]' || x.id && x.via !== 'correo') return this.fallo(ws, { usado: !!x || undefined });
+    if (x.id && x.id !== d.id) this.retirar(x); this.dar(ws, d, [x], 'numero');
   }
   async porCorreo(ws, d, correo) {
     const h = this.env.KOFI_TOKEN && await huella(correo, this.env.KOFI_TOKEN), l = h ? [...this.sql.exec('SELECT tx, productos FROM pagos WHERE correo = ? AND id IS NULL', h)] : [];
-    if (l.length) this.dar(ws, d, l); else this.mandar(ws, { t: 'sincodigo', correo: true });
+    if (l.length) this.dar(ws, d, l, 'correo'); else this.fallo(ws, { correo: true });
   }
-  dar(ws, d, pagos) {
-    const l = pagos.flatMap((x) => JSON.parse(x.productos)); for (const x of pagos) this.sql.exec('UPDATE pagos SET id = ?, correo = NULL WHERE tx = ?', d.id, x.tx);
-    for (const p of l) this.entregar(d.id, p); this.mandar(ws, { t: 'mio', ...this.mio(d.id), nuevo: l[0] });
+  dar(ws, d, pagos, via) {
+    const l = pagos.flatMap((x) => JSON.parse(x.productos)); for (const p of l) this.entregar(d.id, p);
+    const m = this.mio(d.id); for (const x of pagos) this.sql.exec('UPDATE pagos SET id = ?, cuenta = ?, via = ?, correo = NULL WHERE tx = ?', d.id, m.codigo, via, x.tx); this.mandar(ws, { t: 'mio', ...m, nuevo: l[0] });
   }
 
   hola(ws, o) {
-    if (!/^[0-9a-f]{32}$/.test(o.id) || !/^[\w-]{1,40}$/.test(o.mapa) || !/^[a-z0-9]{0,8}$/.test(o.sala ?? '')) return;
-    const { nombre, ocupado } = this.nombrar(o.nombre, o.id);
+    if ([o.id, o.mapa, o.sala ?? ''].some((x) => typeof x !== 'string') || !/^[0-9a-f]{32}$/.test(o.id) || !/^[\w-]{1,40}$/.test(o.mapa) || !/^[a-z0-9]{0,8}$/.test(o.sala ?? '')) return;
+    if (this.gente.has(ws) && this.gente.get(ws).id !== o.id) return; // cada conexión es de un solo jugador
+    if (o.sala && !esPublica(o.sala) && !this.salas.has(o.sala) && !this.cuota(ws, 'salas', MAX_SALAS)) o.sala = '';
+    const { nombre, ocupado } = this.nombrar(ws, o.nombre, o.id);
     const mio = this.mio(o.id), aspecto = permitido(sanear(o.aspecto), mio.tiene, mio.prueba), antes = this.gente.get(ws), salaAntes = salaDe(antes), sala = esPublica(o.sala ?? '') ? this.publicaPara(o.id, salaAntes) : o.sala ?? '', clave = `${o.mapa}|${sala}|`;
     let d = antes;
     if (antes && antes.g.startsWith(clave) && antes.id === o.id) Object.assign(d, { nombre, aspecto });
@@ -267,7 +315,7 @@ export class Mundo extends DurableObject {
   chat(ws, d, texto, todos) {
     const x = typeof texto === 'string' ? limpiarMensaje(texto) : ''; if (!x) return;
     const a = Date.now(), c = this.charla.get(ws) || { f: 3, a: a, x: '', cuando: 0 }; c.f = Math.min(3, c.f + (a - c.a) / 2000); c.a = a; this.charla.set(ws, c);
-    if (c.f < 1 || c.x === x && a - c.cuando < 15e3) return this.mandar(ws, { t: 'freno' });
+    if (c.f < 1 || c.x === x && a - c.cuando < 15e3 || !this.juntos(ws, 'chat', 8, 0.001, 1)) return this.mandar(ws, { t: 'freno' });
     c.f--; c.x = x; c.cuando = a; const m = { t: 'chat', n: d.n, nombre: d.nombre, e: estiloNombre(d.aspecto), x, c: todos ? 1 : 0 };
     if (todos) { const s = JSON.stringify(m); for (const w of this.gente.keys()) if (w !== ws) this.mandar(w, s); } else this.avisar(d.g, ws, m); this.mandar(ws, { ...m, yo: 1 });
   }
@@ -442,6 +490,7 @@ export class Mundo extends DurableObject {
     if (typeof o.datos !== 'string') return no('datos');
     const c = repetir(this.mundo(mapa, this.mundos.has(mapa) ? '' : this.semilla(mapa)), o.datos); if (!c) return no('datos');
     const t = this.tabla(mapa), viejo = t.findIndex((x) => x.id === d.id), mejora = viejo < 0 || c.tics < t[viejo].tics;
+    if (viejo < 0 && !this.cuota(ws, 'marcas ' + mapa, MAX_MARCAS, DIA * 2)) return no('limite'); // nadie llena la tabla inventando jugadores
     if (mejora) {
       const cuando = Date.now(), fila = { id: d.id, nombre: d.nombre, aspecto: d.aspecto, tics: c.tics, cuando };
       if (viejo >= 0) t.splice(viejo, 1);

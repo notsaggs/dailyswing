@@ -32,7 +32,7 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
   - `src/main.js`: controles, cámara e interfaz. `src/sonido.js`: sonidos.
 - `herramientas/preparar.mjs`: arma la copia reducida de Three.js que se descarga y la lista de archivos de `index.html`. Corre `npm run preparar` al usar algo nuevo de Three.js o al agregar un módulo; `npm test` avisa si falta. Three.js completo está en `herramientas/three/`.
 - `servidor/worker.js`: ranking y salas en vivo (Cloudflare). Vuelve a simular cada carrera antes de aceptarla. `wrangler.jsonc`: su configuración.
-- `pruebas/enlinea.mjs`: prueba la parte en línea. `pruebas/tienda.mjs`: prueba la tienda. `pruebas/acompanar.mjs`: jugadores simulados para ver el multijugador.
+- `pruebas/enlinea.mjs`: prueba la parte en línea. `pruebas/tienda.mjs`: prueba la tienda. `pruebas/trampas.mjs`: intenta copiar nombres, llenar rankings y quedarse con compras ajenas. `herramientas/tienda.mjs`: regala conjuntos o quita una compra devuelta (pide la clave de Ko-fi). `pruebas/acompanar.mjs`: jugadores simulados para ver el multijugador.
 - `pruebas/partida.mjs`: prueba una partida entera con un reloj simulado, sin servidor. `pruebas/amigos.mjs <sala>`: jugadores simulados que juegan partidas en una sala.
 - `pruebas/publicado.mjs`: prueba el juego ya publicado sin dejar tiempos en el ranking.
 - `pruebas/mapas.mjs`: comprueba que los mapas se puedan terminar. `node pruebas/mapas.mjs 60 0` revisa 60 días desde el primero.

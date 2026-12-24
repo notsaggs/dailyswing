@@ -1,3 +1,7 @@
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+
 /fuentes/*
   Cache-Control: public, max-age=31536000, immutable
 
