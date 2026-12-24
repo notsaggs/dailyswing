@@ -56,11 +56,11 @@
   <p class="bajada" id="hoy"><span data-es="Mapa ">Map </span><span class="num-mapa"></span>: <span class="tema"></span><span data-es=". Crúzalo colgándote de los globos. Los mapas son los mismos para todos">. Swing from balloon to balloon to the finish. Everyone gets the same maps</span><span id="falta"></span>.</p>
   <p class="bajada" id="suelto" hidden><span data-es="Estás practicando en ">Practice map: </span><span class="tema"></span><span data-es=". Crúzalo colgándote de los globos, sin ranking.">. Swing from balloon to balloon. No leaderboard here.</span></p>
   <p class="teclas"><b>W</b> <span data-es="avanzar">move</span><b data-es="Clic">Click</b> <span data-es="colgarte">swing</span><b data-es="Espacio">Space</b> <span data-es="salto doble">double jump</span><b>Shift</b> dash</p>
-  <label id="fila-nombre"><span data-es="Tu nombre">Your name</span> <input id="nombre" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><p id="mal-nombre" role="alert"></p>
-  <div class="fila"><button id="jugar" class="boton" data-es="Jugar">Play</button><button id="ir-publica" class="boton segundo"><span data-es="Partida en línea">Online match</span><b id="en-publica"></b></button><button id="ir-vestuario" class="boton segundo" data-es="Vestuario">Locker</button><button id="ir-mirar" class="boton segundo" data-es="Mirar">Watch</button></div>
-  <div id="sala" hidden><p id="sala-gente"></p><div class="fila-sala"><button id="empezar-partida" class="boton segundo"></button><label id="fila-rondas" hidden><span data-es="Rondas">Rounds</span> <select id="rondas"></select></label><label id="fila-unico" hidden><input id="unico" type="checkbox"> <span data-es="Un solo intento por ronda">One try per round</span></label></div><p id="sala-reglas"></p></div>
+  <div id="fila-yo"><label id="fila-nombre"><span data-es="Tu nombre">Your name</span> <input id="nombre" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><button id="ir-vestuario" class="boton segundo" data-es="Vestuario">Locker</button></div><p id="mal-nombre" role="alert"></p>
+  <div class="fila"><button id="jugar" class="boton" data-es="Jugar">Play</button><button id="ir-publica" class="boton segundo"><span data-es="Partida en línea">Online match</span><b id="en-publica"></b></button><button id="invitar" class="boton segundo" data-es="Jugar con amigos">Play with friends</button></div>
+  <div id="sala" hidden><p id="sala-gente"></p><div class="fila-sala"><button id="empezar-partida" class="boton segundo"></button><button id="copiar-sala" class="boton segundo"></button><label id="fila-rondas" hidden><span data-es="Rondas">Rounds</span> <select id="rondas"></select></label><label id="fila-unico" hidden><input id="unico" type="checkbox"> <span data-es="Un solo intento por ronda">One try per round</span></label></div><p id="sala-reglas"></p></div>
   <p id="marca"></p>
-  <p class="enlaces"><button id="invitar" class="enlace">Play with friends</button><button id="salir-sala" class="enlace" hidden data-es="Salir de la sala">Leave room</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver a los mapas de hoy">Back to today's maps</button></p>
+  <p class="enlaces"><button id="salir-sala" class="enlace" hidden data-es="Salir de la sala">Leave room</button><button id="ir-mirar" class="enlace" data-es="Mirar carreras">Watch races</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver a los mapas de hoy">Back to today's maps</button></p>
 </main>
 
 <aside id="ranking" aria-label="Leaderboard" data-es-label="Ranking">
@@ -68,7 +68,7 @@
   <div id="tablas" role="group" aria-label="Leaderboard" data-es-label="Ranking"><button id="tabla-mapa"></button><button id="tabla-dia" data-es="Global">Overall</button><button id="tabla-gente" data-es="En línea">Online</button></div>
   <ol id="puestos"></ol>
   <p id="sin-puestos"></p>
-  <p id="conectados"></p>
+  <div id="pie-tabla"><p id="conectados"></p><button id="mirar-tabla" class="boton segundo" data-es="Mirar">Watch</button></div>
   <button id="cerrar-tabla" class="enlace" data-es="Cerrar">Close</button>
 </aside>
 

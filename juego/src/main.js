@@ -148,7 +148,7 @@ function pintarRanking() {
   $('sin-puestos').textContent = !red.lista() ? T('Offline. You can still play: your time will be sent when you reconnect.|Sin conexión. Puedes jugar igual: tu tiempo se envía cuando vuelva.') : !diario ? T('Random maps are for practice and have no leaderboard.|Los mapas al azar son para practicar y no tienen ranking.') : verGente ? T('Best time on this map, and overall today.|Mejor tiempo en este mapa, y global de hoy.') : hay && verDia && t?.top.length ? T('Most maps finished first, then lowest total time.|Primero quien completó más mapas; después, el menor tiempo total.') : hay && !t?.top.length ? T('Nobody has finished yet. The first time could be yours.|Todavía no llegó nadie. La primera marca puede ser tuya.') : '';
   const aqui = rivales.cuantos() + 1; $('en-publica').textContent = tabla?.publicas || ''; $('ir-publica').title = tabla?.publicas ? T(`${tabla.publicas} playing now|${tabla.publicas} jugando ahora`) : ''; $('ir-publica').hidden = !!red.sala();
   $('conectados').textContent = !red.lista() ? '' : red.sala() ? `${T('Friends room|Sala de amigos')}: ${aqui} ${aqui === 1 ? T('player|jugador') : T('players|jugadores')}` : tabla ? `${tabla.conectados} ${T('online|en línea')}` : '';
-  $('invitar').textContent = red.sala() ? T('Copy room link|Copiar enlace de la sala') : T('Play with friends|Jugar con amigos');
+  $('invitar').hidden = !!red.sala(); $('copiar-sala').hidden = red.publica(); if (!tCopiado) $('copiar-sala').textContent = T('Copy room link|Copiar enlace');
 }
 async function copiar(texto) {
   try { await navigator.clipboard.writeText(texto); return true; } catch {}
@@ -156,9 +156,9 @@ async function copiar(texto) {
 }
 // Partida pública: se entra directo, sin recargar la página
 $('ir-publica').onclick = () => { guardarNombre(); history.replaceState(null, '', '/?online'); red.entrarPublica(); chat.pintar(); pintarRanking(); };
-$('invitar').onclick = async () => {
+let tCopiado = 0; $('invitar').onclick = $('copiar-sala').onclick = async () => {
   const u = new URL(location.href); if (red.publica()) u.search = '?online'; else u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', conMapa(u)); // todos al mismo mapa
-  const ok = await copiar(u.href); $('invitar').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address from your browser|Copia la dirección del navegador'); setTimeout(pintarRanking, 2200);
+  const ok = await copiar(u.href); clearTimeout(tCopiado); $('copiar-sala').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address bar|Copia la dirección'); tCopiado = setTimeout(() => { tCopiado = 0; pintarRanking(); }, 2200); pintarRanking();
 };
 for (const [id, d] of [['tabla-mapa', false], ['tabla-dia', true]]) $(id).onclick = () => { verDia = d; verGente = false; pintarRanking(); };
 $('tabla-gente').onclick = () => { verGente = true; conectados.pedir(); pintarRanking(); }; setInterval(() => { if (verGente && estado === 'menu') conectados.pedir(); }, 1e4);
@@ -289,8 +289,8 @@ function pasarCarrera(d, sola) {
   if (i < 0 || l.length > 1) verCarrera(l[i < 0 ? 0 : (i + d + l.length) % l.length]); // si es la única, sigue sin volver a empezar
 }
 function irAMirar() { sonido.despertar(); document.body.classList.remove('con-tabla'); fBot.ver(false); fMio.ver(false); cambiar('mirar'); verCarrera(carrerasParaVer()[0]); $('mira-despues').focus(); }
-function dejarDeMirar() { yo.vestir(vestuario.aspecto()); fBot.vestir(rival?.aspecto); volverA = 0; visto = null; avisarMiro(0); if (partida.activa()) return aLaTabla(); irAlMenu(); $('ir-mirar').focus(); }
-$('ir-mirar').onclick = irAMirar; $('mira-salir').onclick = dejarDeMirar; $('mira-antes').onclick = () => pasarCarrera(-1); $('mira-despues').onclick = () => pasarCarrera(1);
+function dejarDeMirar() { yo.vestir(vestuario.aspecto()); fBot.vestir(rival?.aspecto); volverA = 0; visto = null; avisarMiro(0); if (partida.activa()) return aLaTabla(); irAlMenu(); ($('ir-mirar').offsetParent ? $('ir-mirar') : $('mirar-tabla')).focus(); }
+$('ir-mirar').onclick = $('mirar-tabla').onclick = irAMirar; $('mira-salir').onclick = dejarDeMirar; $('mira-antes').onclick = () => pasarCarrera(-1); $('mira-despues').onclick = () => pasarCarrera(1);
 function mirarCuadro(dt) {
   if (volverA && rivales.uno(volverA)?.hay) { const j = rivales.uno(volverA); volverA = 0; verCarrera({ n: j.n, nombre: j.nombre }); }
   const j = visto.n && rivales.uno(visto.n); let gancho = null, hay = false;

@@ -284,11 +284,28 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat), .canal { pointer-
 @media (max-width: 460px) { #pausa .fila, #final .fila { gap: 10px; } #pausa .fila .boton, #final .fila .boton { padding-inline: 16px; font-size: 21px; } }
 /* Partida pública */
 #en-publica { margin-left: 10px; padding: 1px 9px 2px; font-size: .8em; background: var(--amarillo); color: var(--tinta); border-radius: 4px; } #en-publica:empty { display: none; }
-#menu .fila .boton { white-space: nowrap; }
-@media (min-aspect-ratio: 1/1) { #menu .fila { flex-wrap: nowrap; width: max-content; gap: 12px; } #menu .fila .boton { padding-inline: 25px; } #menu .fila #jugar { padding-inline: 34px; } }
-@media (min-aspect-ratio: 1/1) and (max-width: 1150px) { #menu .fila .boton { font-size: 22px; padding-inline: 20px; } #menu .fila #jugar { padding-inline: 28px; } }
-.publica .cabeza, .publica .lista li, .publica #jugadores.en-partida .lista li { grid-template-columns: 24px 1fr minmax(76px, auto) minmax(104px, auto); }
-@media (max-aspect-ratio: 1/1) and (max-height: 740px) { #menu .teclas { display: none; } #menu .fila { gap: 10px; } #menu .fila .boton { padding-block: 13px 14px; } }
 @media (min-width: 461px) { #mirando p { width: 262px; } }
+.publica .cabeza, .publica .lista li, .publica #jugadores.en-partida .lista li { grid-template-columns: 24px 1fr minmax(76px, auto) minmax(104px, auto); }
 @media (max-width: 460px) { .publica .cabeza, .publica .lista li, .publica #jugadores.en-partida .lista li { grid-template-columns: 16px 1fr 54px 98px; column-gap: 6px; } }
 @media (max-width: 460px) { #otro-intento { flex-wrap: nowrap; gap: 10px; } #otro-intento .boton { padding-inline: 20px; font-size: 22px; white-space: nowrap; } }
+/* El menú por grupos: tu nombre y vestuario, las tres formas de jugar, y mirar junto a los tiempos */
+#fila-yo { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; } #menu #fila-nombre { margin: 0; min-width: 0; }
+#menu #ir-vestuario { flex: none; padding: 11px 18px 12px; font-size: 20px; box-shadow: 0 4px 0 #9fb2dc; }
+#menu .fila { gap: 12px; } #menu .fila .boton { white-space: nowrap; font-size: 24px; padding: 17px 24px 18px; } #menu .fila #jugar { padding-inline: 40px; }
+@media (min-aspect-ratio: 1/1) { #menu .fila { flex-wrap: nowrap; width: max-content; } }
+@media (max-height: 760px) and (min-aspect-ratio: 1/1) { #fila-yo { margin-bottom: 14px; } #menu .fila .boton { font-size: 22px; padding: 14px 20px 15px; } #menu .fila #jugar { padding-inline: 34px; } }
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) { #fila-yo { margin-bottom: 10px; } #menu #ir-vestuario { font-size: 17px; padding: 8px 14px 9px; } #menu .fila .boton { font-size: 18px; padding: 11px 16px 12px; } #menu .fila #jugar { padding-inline: 28px; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { #fila-nombre { flex: 1; } #nombre { flex: 1; width: 0; min-width: 0; } #menu #ir-vestuario { padding-inline: 14px; font-size: 18px; } #menu .fila { gap: 12px 10px; } #menu .fila .boton { flex: 1 1 auto; font-size: clamp(15px, 4.5vw, 20px); padding: 13px 8px 14px; } #menu .fila #jugar { flex-basis: 100%; font-size: 24px; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 820px) { #menu .teclas { display: none; } }
+#pie-tabla { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; } #pie-tabla #conectados { margin: 0; } #mirar-tabla { flex: none; margin-left: auto; padding: 9px 16px 10px; font-size: 18px; box-shadow: 0 3px 0 #9fb2dc; }
+[data-estado=final] #mirar-tabla { display: none; }
+@media (min-width: 1000px) and (min-height: 460px) { #ir-mirar { display: none; } }
+/* El panel de la sala, con el botón de copiar el enlace */
+@media (max-height: 800px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada { display: none; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #sala { display: block; width: max-content; } #sala .fila-sala { flex-flow: row nowrap; max-width: none; gap: 12px; margin-top: 5px; } #sala .fila-sala .boton { margin: 0 0 4px; font-size: 16px; padding-inline: 11px; } #sala #sala-reglas { display: none; } #fila-unico { margin: 0; white-space: nowrap; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) and (max-width: 760px) { #menu h1, .con-sala #menu h1 { font-size: 30px; margin-bottom: 8px; } #sala .fila-sala { gap: 9px; font-size: 14px; } #sala .fila-sala .boton { font-size: 15px; padding-inline: 9px; } #fila-unico, #fila-rondas { font-size: 14px; } }
+@media (min-width: 1000px) and (max-width: 1140px) and (min-aspect-ratio: 1/1) { #menu .fila { gap: 10px; } #menu .fila .boton { font-size: 19px; padding-inline: 15px; } #menu .fila #jugar { padding-inline: 26px; } }
+@media (min-height: 460.1px) { #sala .fila-sala { align-items: center; row-gap: 4px; } #sala .fila-sala #fila-unico { margin-block: 0; } #sala #sala-reglas { margin-top: 8px; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { .con-sala #menu #fila-yo { margin-top: 16px; } #sala .fila-sala { gap: 4px 10px; } #sala .fila-sala .boton { flex: 1 1 auto; margin: 8px 0 10px; padding: 11px 8px 12px; font-size: clamp(14px, 4.3vw, 18px); white-space: nowrap; } }
+@media (max-aspect-ratio: 1/1) and (min-width: 600.1px) { #menu .fila { flex-wrap: nowrap; } #menu .fila .boton { font-size: 21px; padding-inline: 17px; } #menu .fila #jugar { padding-inline: 32px; } }
+@media (max-width: 999.9px) and (max-height: 960px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada, .con-sala #sala-reglas { display: none; } }
