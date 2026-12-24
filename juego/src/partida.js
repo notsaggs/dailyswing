@@ -1,14 +1,16 @@
-// Partidas entre amigos: varias rondas (las que elige quien creó la sala) en mapas al azar, un intento por ronda. Gana quien suma menos tiempo.
+// Partidas entre amigos: varias rondas (las que elige quien creó la sala) en mapas al azar. En cada ronda se repite hasta que
+// se acaba el tiempo y vale el mejor intento, salvo que la sala elija un solo intento. Gana quien suma menos.
 // El servidor lleva la cuenta y manda la partida entera en cada cambio; acá se muestra y se sigue el paso.
 import { T, segundos } from './idioma.js';
 import { TEMAS } from './temas.js';
 
 const $ = (id) => document.getElementById(id);
 
-// red: la conexión. juego: ponerMapa(clave), correr(salida), cortar(), mostrar(), cerrar(quedarse)
+// red: la conexión. juego: ponerMapa(clave), correr(salida), contar(n), fin(ultima), cortar(), mostrar(), cerrar(quedarse)
 export function crearPartida(red, juego) {
   let p = null, gente = 0, sala = { elegidas: 10 }, puesto = '', cargando = false, corrida = '', enviado = null, volvio = false;
-  const ahora = () => performance.now(), yo = () => p?.jugadores[p.yo], hecho = () => yo()?.tics.length > p.r;
+  const ahora = () => performance.now(), yo = () => p?.jugadores[p.yo], mio = () => yo()?.tics[p.r]; let contado = 0, final = 0;
+  const espera = () => p.unico && (mio() !== undefined || enviado?.mapa === p.mapa); // un solo intento y ya llegó
   const total = (j) => j.tics.reduce((a, b) => a + b, 0), faltan = () => Math.max(0, Math.ceil((p.hasta - ahora()) / 1000));
   // Entre quienes corrieron las mismas rondas; quien todavía corre se compara con lo que lleva hasta la ronda anterior
   const tabla = () => { const n = Math.min(...p.jugadores.map((j) => j.tics.length)), hasta = (j) => j.tics.slice(0, n).reduce((a, b) => a + b, 0); return [...p.jugadores].sort((a, b) => hasta(a) - hasta(b) || total(a) - total(b)); };
@@ -36,10 +38,12 @@ export function crearPartida(red, juego) {
   }
   function reloj() {
     if (!p) return; $('partida-estado').textContent = estado();
-    const s = p.fase === 'corre' && !hecho() ? Math.min(p.limite / 120, Math.ceil((p.salida + p.limite / 0.12 - ahora()) / 1000)) : -1;
-    $('ronda').textContent = s < 0 ? '' : T(`Round ${p.r + 1} of ${p.rondas}, ${s} s left|Ronda ${p.r + 1} de ${p.rondas}, quedan ${s} s`); $('ronda').classList.toggle('poco', s >= 0 && s <= 10);
+    const s = p.fase === 'corre' && corrida === p.mapa && !espera() ? Math.max(0, Math.min(p.limite / 120, Math.ceil((p.fin - ahora()) / 1000))) : -1;
+    const x = s < 0 ? '' : T(`Round ${p.r + 1} of ${p.rondas}, ${s} s left|Ronda ${p.r + 1} de ${p.rondas}, quedan ${s} s`) + (mio() ? `\n${T('Your best|Tu mejor tiempo')}: ${segundos(mio() / 120)}` : '');
+    if ($('ronda').textContent !== x) { $('ronda').textContent = x; $('ronda').classList.toggle('poco', s >= 0 && s <= 10); }
+    if (s >= 0 && s < 4 && s !== contado) { contado = s; if (s) juego.contar(s); else juego.fin(p.r + 1 === p.rondas); }
   }
-  setInterval(reloj, 250);
+  setInterval(reloj, 100);
 
   // El cuadro del menú, cuando se está en una sala
   function pintarSala() {
@@ -47,8 +51,8 @@ export function crearPartida(red, juego) {
     $('sala-gente').textContent = !red.lista() ? T('Connecting|Conectando') : gente < 2 ? T('Only you in the room. Send the link to your friends.|Estás solo en la sala. Envía el enlace a tus amigos.') : T(`${gente} players in the room|${gente} jugadores en la sala`);
     const n = sala.elegidas; $('empezar-partida').disabled = !red.lista() || gente < 2;
     $('empezar-partida').textContent = T(`Start ${n} ${n === 1 ? 'round' : 'rounds'}|Partida de ${n} ${n === 1 ? 'ronda' : 'rondas'}`);
-    $('fila-rondas').hidden = !sala.manda; $('rondas').value = n;
-    $('sala-reglas').textContent = T(`Random maps, up to 90 s each. Lowest total time wins.|Mapas al azar, hasta 90 s cada uno. Gana quien suma menos tiempo.`) + (sala.manda || !sala.jefe ? '' : ` ${T(`${sala.jefe} picks the number of rounds.|${sala.jefe} elige cuántas rondas.`)}`);
+    $('fila-rondas').hidden = $('fila-unico').hidden = !sala.manda; $('rondas').value = n; $('unico').checked = !!sala.unico;
+    $('sala-reglas').textContent = (sala.unico ? T('Random maps with one try each, up to 90 s. Lowest total time wins.|Mapas al azar con un solo intento, de hasta 90 s. Gana quien suma menos tiempo.') : T('Random maps, up to 90 s each. Retry as much as you want: your best time counts. Lowest total wins.|Mapas al azar, hasta 90 s cada uno. Repite lo que quieras: cuenta tu mejor tiempo. Gana quien suma menos.')) + (sala.manda || !sala.jefe ? '' : ` ${T(`${sala.jefe} picks the rules.|${sala.jefe} elige las reglas.`)}`);
   }
 
   async function cargar(mapa) {
@@ -60,27 +64,29 @@ export function crearPartida(red, juego) {
   function seguir() {
     if (cargando) return; if ((p.fase === 'carga' || p.fase === 'corre') && puesto !== p.mapa) return cargar(p.mapa);
     if (p.fase === 'carga') { if (!yo().listo) red.pedir('listo', { mapa: p.mapa }); }
-    else if (p.fase === 'corre' && !hecho()) {
-      if (enviado?.mapa === p.mapa) { if (volvio) red.pedir('ronda', enviado); } // se cortó la conexión justo al llegar
-      else { if (corrida !== p.mapa) { corrida = p.mapa; juego.correr(p.salida); } volvio = false; return reloj(); }
-    } else if (p.fase !== 'corre') juego.cortar();
+    else if (p.fase === 'corre') {
+      if (volvio && enviado?.mapa === p.mapa) red.pedir('ronda', enviado); // por si se cortó la conexión justo al llegar
+      if (corrida !== p.mapa && espera()) corrida = p.mapa; // recargó la página después de llegar
+      else if (corrida !== p.mapa) { corrida = p.mapa; contado = 0; final = p.fin; juego.correr(p.salida); } else if (p.fin < final - 1500) { final = p.fin; juego.ultimo(Math.round((p.fin - ahora()) / 1000)); }
+      volvio = false; if (!espera()) return reloj();
+    } else juego.cortar();
     volvio = false; pintar();
   }
 
   for (let i = 1; i <= 20; i++) $('rondas').append(new Option(i, i));
-  $('rondas').onchange = () => red.pedir('rondas', { n: +$('rondas').value });
+  $('rondas').onchange = $('unico').onchange = () => red.pedir('rondas', { n: +$('rondas').value, unico: $('unico').checked });
   $('empezar-partida').onclick = $('revancha').onclick = () => red.pedir('partida');
   $('dejar').onclick = () => juego.cerrar(false); $('a-la-sala').onclick = () => juego.cerrar(true);
   return {
-    activa: () => !!p, pintarSala, filas, datos: () => p,
+    activa: () => !!p, unico: () => !!p?.unico, pintarSala, filas, datos: () => p,
     recibir(o) {
-      gente = o.gente; sala = { elegidas: o.elegidas ?? 10, manda: o.manda, jefe: o.jefe }; const estaba = !!p;
+      gente = o.gente; sala = { elegidas: o.elegidas ?? 10, manda: o.manda, jefe: o.jefe, unico: o.unico }; const estaba = !!p;
       if (!o.fase || o.yo < 0 || o.fase === 'fin' && !estaba) { if (estaba) juego.cerrar(true); p = null; return pintarSala(); } // una partida que terminó antes de entrar no se muestra
-      p = { ...o, hasta: ahora() + o.faltan, salida: ahora() + o.salida }; pintarSala(); seguir();
+      p = { ...o, hasta: ahora() + o.faltan, salida: ahora() + o.salida, fin: ahora() + o.queda }; pintarSala(); seguir();
     },
     reconecto() { volvio = true; },
-    // Llegó a la meta
-    llegue(datos) { enviado = { mapa: p.mapa, datos }; red.pedir('ronda', enviado); reloj(); },
+    // Llegó a la meta. Solo se envía si mejora; devuelve el mejor tiempo anterior
+    llegue(tics, datos) { const antes = Math.min(mio() ?? Infinity, enviado?.mapa === p.mapa ? enviado.tics : Infinity); if (tics < antes) { enviado = { mapa: p.mapa, tics, datos }; red.pedir('ronda', enviado); } return antes; },
     pintar,
   };
 }

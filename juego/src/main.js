@@ -26,6 +26,7 @@ let conEfectos = !quieto;
 try { const g = localStorage.getItem('colgado:efectos'); if (g) conEfectos = g === 'si'; } catch {}
 if (/[?&]fps\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('fps'); history.replaceState(null, '', u); } // enlaces viejos
 const consulta = new URLSearchParams(location.search); let pedido = (consulta.get('mapa') || consulta.get('dia') || '').replace(/^(\d{4}-\d\d-\d\d)-1$/, '$1');
+const corto = /^[1-4]$/.test(pedido) ? Number(pedido) : 0; if (corto) pedido = ''; // ?mapa=2 es el segundo de hoy
 // El servidor dice qué mapa toca y entrega su semilla, que no existe hasta que abre. Si se pide uno futuro, contesta el primero de hoy
 const semillas = () => { try { return JSON.parse(localStorage.getItem('colgado:semillas')) || {}; } catch { return {}; } };
 async function pedirMapa(k) {
@@ -39,13 +40,16 @@ async function pedirMapa(k) {
 const PREFIJO = 'colgado:v6:', marcaDe = (k) => { try { return JSON.parse(localStorage.getItem(PREFIJO + k)); } catch { return null; } };
 // Al entrar se abre el primer mapa del día que falta completar; si ya están todos, el primero
 const porJugar = () => clavesDe(fechaHoy()).find((k) => !marcaDe(k)) ?? fechaHoy();
-const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), elegir = () => (partes(pedido) ? pedido : consulta.has('sala') ? '' : porJugar()); // un enlace de sala sin mapa es del primero
+const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), elegir = () => (corto ? clavesDe(fechaHoy())[corto - 1] : partes(pedido) ? pedido : consulta.has('sala') ? '' : porJugar()); // un enlace de sala sin mapa es del primero
 let dado = suelto ? null : await pedirMapa(elegir());
 if (dado && elegir() && !pedido && dado.mapa !== elegir()) dado = await pedirMapa(elegir()) ?? dado; // el reloj de la computadora estaba mal
 const alEntrar = fechaHoy(), sinMapa = !suelto && !dado;
 if (dado && pedido && dado.mapa !== pedido) { pedido = ''; const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); history.replaceState(null, '', u); }
 const fecha = suelto ? pedido : dado?.mapa ?? `${NOMBRES[Math.floor(Math.random() * NOMBRES.length)]}-${Math.random().toString(36).slice(2, 7)}`; // si no hay forma, uno de práctica
 const CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
+// La dirección queda limpia con los mapas de hoy. En una sala lleva el número, para que todos vayan al mismo
+const conMapa = (u) => { u.searchParams.delete('dia'); u.searchParams.delete('mapa'); if (!diario || del.dia !== alEntrar) u.searchParams.set('mapa', fecha); else if (del.n > 1 && u.searchParams.has('sala')) u.searchParams.set('mapa', del.n); return u; };
+if (!sinMapa) { const u = conMapa(new URL(location.href)); if (u.href !== location.href) history.replaceState(null, '', u); }
 
 // Pantalla de carga: cada paso espera a que se dibuje, porque el cálculo que sigue ocupa todo el navegador
 const respiro = () => new Promise((ok) => { setTimeout(ok, 90); requestAnimationFrame(() => requestAnimationFrame(ok)); });
@@ -93,7 +97,7 @@ function pintarMenu() {
   $('marca').textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
 }
 // Los cuatro mapas de hoy, con tu tiempo en los que hiciste
-function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === porJugar() && !u.searchParams.has('sala')) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', k); location.href = u; }
+function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === porJugar() && !u.searchParams.has('sala')) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', partes(k).dia === fechaHoy() ? partes(k).n : k); location.href = u; }
 let turnosAntes = '';
 function pintarTurnos(hoy) {
   $('turnos').hidden = !hoy; if (!hoy) return;
@@ -150,8 +154,7 @@ async function copiar(texto) {
   const a = document.createElement('textarea'); a.value = texto; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok; // sin https no hay portapapeles moderno
 }
 $('invitar').onclick = async () => {
-  const u = new URL(location.href); if (diario) { u.searchParams.delete('dia'); u.searchParams.set('mapa', fecha); } // todos al mismo mapa
-  u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', u);
+  const u = new URL(location.href); u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', conMapa(u)); // todos al mismo mapa
   const ok = await copiar(u.href); $('invitar').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address from your browser|Copia la dirección del navegador'); setTimeout(pintarRanking, 2200);
 };
 for (const [id, d] of [['tabla-mapa', false], ['tabla-dia', true]]) $(id).onclick = () => { verDia = d; verGente = false; pintarRanking(); };
@@ -207,7 +210,7 @@ function empezar() {
   cambiar('jugando'); capturar();
 }
 // ---------- Partidas entre amigos ----------
-let salida = 0, cuenta = 0, cambiandoMapa = false; // salida: cuándo largan todos
+let salida = 0, cuenta = 0, cambiandoMapa = false, acabo = false; // salida: cuándo largan todos. acabo: se terminó el tiempo de la ronda
 async function ponerMapa(k) {
   cambiandoMapa = true; red.cambiarMapa(k); await respiro(); const nuevo = mapaDelDia(k, '', true); await respiro();
   elenco.removeFromParent(); vista.soltar(); vista = crearEscena(nuevo, $('lienzo'), vista); vista.esc.add(elenco); vista.graficos(pideGraficos);
@@ -216,7 +219,10 @@ async function ponerMapa(k) {
 }
 const partida = crearPartida(red, {
   ponerMapa,
-  correr(cuando) { empezar(); salida = cuando; cuenta = 0; },
+  correr(cuando) { acabo = false; empezar(); salida = cuando; cuenta = 0; },
+  contar(n) { avisar(String(n), 'justo'); sonido.tocar.aro(0); },
+  ultimo(s) { avisar(T(`Last ${s} seconds|Últimos ${s} segundos`), 'justo'); },
+  fin(ultima) { acabo = true; avisar(ultima ? T('Match over|Fin de la partida') : T('Round over|Fin de la ronda'), 'bien'); sonido.tocar.justo(); sonido.soplar(0); },
   cortar() { // corta lo que se esté haciendo y pasa a la tabla de la partida
     if (estado === 'partida') return; if (estado === 'vestuario') cerrarVestuario(); if (estado === 'mirar') dejarDeMirar();
     gesto = 0; salida = 0; rueda.cerrar(); conectados.cerrar(); document.body.classList.remove('con-tabla'); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); red.quieto(); tDemo = 0; yaw = 0; vista.cortar(); this.mostrar(); document.exitPointerLock?.();
@@ -230,9 +236,14 @@ function contarSalida(ms) {
   salida = 0; toque = pideSalto = pideDash = volver = false; avisar(T('Go|Ya'), 'bien'); sonido.tocar.justo(); return false;
 }
 function llegarEnPartida() {
-  partida.llegue(grabadora.texto()); tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0); const de = e;
-  setTimeout(() => { if (estado === 'jugando' && e === de) { tDemo = 0; cambiar('partida'); partida.pintar(); } }, 1200);
+  const de = e, t = tiempo(e), antes = partida.llegue(e.tick, grabadora.texto()) / 120; tFin = reloj; sonido.soplar(0);
+  if (partida.unico()) { document.exitPointerLock?.(); return setTimeout(() => { if (estado === 'jugando' && e === de) { tDemo = 0; cambiar('partida'); partida.pintar(); } }, 1200); } // a esperar a los demás
+  if (t < antes) marca = { tiempo: t, parciales: [...e.parciales], rastro }; // tu mejor intento te acompaña como fantasma
+  avisar(antes === Infinity ? `${seg(t)} s` : t < antes ? `${T('New best|Mejoraste')}: ${seg(t)} s` : `+${seg(t - antes)} s`, t < antes ? 'bien' : 'mal');
+  setTimeout(() => { if (estado === 'jugando' && e === de && !acabo) empezar(); }, 1200);
 }
+// En una partida se puede repetir después de largar y hasta que se acaba el tiempo, salvo con un solo intento
+function repetirIntento() { if (partida.activa() && (salida || acabo || partida.unico())) { if (estado === 'pausa') $('seguir').click(); } else empezar(); }
 
 function irAlMenu() {
   gesto = 0; rueda.cerrar(); chat.cerrar();
@@ -316,7 +327,7 @@ function capturar() {
   const comun = () => { try { $('lienzo').requestPointerLock()?.catch?.(() => {}); } catch {} };
   try { $('lienzo').requestPointerLock({ unadjustedMovement: true })?.catch?.((err) => { if (err.name === 'NotSupportedError') comun(); }); } catch { comun(); }
 }
-function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); conectados.cerrar(); red.pausa(e); $('reiniciar').hidden = partida.activa(); $('sigue').hidden = !partida.activa(); rueda.cerrar(); chat.cerrar(); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
+function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); conectados.cerrar(); red.pausa(e); $('reiniciar').hidden = partida.unico(); $('sigue').hidden = !partida.activa(); rueda.cerrar(); chat.cerrar(); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
 function terminar() {
   logros.dar('llegada'); if (partida.activa()) return llegarEnPartida();
   const t = tiempo(e), antes = marca, bot = mundo.bot, record = !antes || t < antes.tiempo;
@@ -351,12 +362,12 @@ $('graficos').onchange = () => { const g = $('graficos').value; vista.graficos(g
 $('efectos').onchange = () => { conEfectos = $('efectos').checked; try { localStorage.setItem('colgado:efectos', conEfectos ? 'si' : 'no'); } catch {} };
 $('sens').oninput = () => { sens = Number($('sens').value); try { localStorage.setItem('colgado:sens', sens); } catch {} };
 $('volver').onclick = () => { if (e.empezo) volver = true; }; $('pausar').onclick = pausar;
-$('jugar').onclick = empezar; $('ir-vestuario').onclick = abrirVestuario; $('listo').onclick = cerrarVestuario; $('otra').onclick = empezar; $('reiniciar').onclick = empezar; for (const b of document.querySelectorAll('.al-menu')) b.onclick = () => (partida.activa() ? $('dejar').onclick() : irAlMenu());
+$('jugar').onclick = empezar; $('ir-vestuario').onclick = abrirVestuario; $('listo').onclick = cerrarVestuario; $('otra').onclick = empezar; $('reiniciar').onclick = repetirIntento; for (const b of document.querySelectorAll('.al-menu')) b.onclick = () => (partida.activa() ? $('dejar').onclick() : irAlMenu());
 $('jugadores').onclick = () => conectados.cerrar(); $('ver-gente').onclick = () => (conectados.abierto() ? conectados.cerrar() : conectados.abrir());
 $('seguir').onclick = () => { conectados.cerrar(); cambiar('jugando'); capturar(); };
 $('copiar').onclick = async () => { $('copiar').textContent = await copiar($('copiar').dataset.texto) ? T('Result copied|Resultado copiado') : T('Could not copy|No se pudo copiar'); };
 $('viento').value = sonido.volumenViento(); $('viento').oninput = () => sonido.ponerViento(Number($('viento').value));
-$('idioma').textContent = idioma === 'es' ? 'English' : 'Español'; $('idioma').lang = idioma === 'es' ? 'en' : 'es'; $('idioma').onclick = cambiarIdioma;
+$('idioma').textContent = idioma === 'es' ? 'English' : 'Español'; $('idioma').lang = idioma === 'es' ? 'en' : 'es'; $('idioma').onclick = () => { if (diario && del.dia === fechaHoy()) { const u = new URL(location.href); u.searchParams.set('mapa', del.n); history.replaceState(null, '', u); } cambiarIdioma(); }; // recarga en el mismo mapa
 const pintarSonido = (s) => { $('sonido').textContent = T('Sound|Sonido') + ': ' + (s ? T('on|sí') : T('off|no')); $('sonido').setAttribute('aria-pressed', s); };
 $('sonido').onclick = () => pintarSonido(sonido.alternar()); pintarSonido(sonido.estaActivo());
 
@@ -377,7 +388,7 @@ addEventListener('keydown', (ev) => {
   tecla[ev.code] = true;
   if (ev.code === 'Space') pideSalto = true;
   if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') pideDash = true;
-  if (ev.code === 'KeyR' && !e.termino && !partida.activa()) empezar();
+  if (ev.code === 'KeyR' && !e.termino) repetirIntento();
   if (ev.code === 'KeyQ' && e.empezo) volver = true;
   if (ev.code === 'KeyM') { pintarSonido(sonido.alternar()); }
   if (ev.code === 'Escape' && !document.pointerLockElement) pausar();
@@ -487,7 +498,7 @@ function contar(ms) { peor = Math.max(peor, ms - antesFps); antesFps = ms; nFps+
 function cuadro(ms) {
   if (cambiandoMapa) return;
   const dt = Math.max(0, Math.min(0.1, (ms - ultimo) / 1000 || 0.016)); ultimo = ms; reloj += dt;
-  if (estado === 'jugando' && !(salida && contarSalida(ms))) {
+  if (estado === 'jugando' && !acabo && !(salida && contarSalida(ms))) {
     acum += dt; leer();
     while (acum >= DT && !e.termino) {
       acum -= DT; previo.set(e.x, e.y, e.z); entrada.yaw = fino(yaw); entrada.pitch = fino(pitch);

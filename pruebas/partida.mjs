@@ -32,7 +32,7 @@ function correr(mapa, suelta) {
 
 const ana = entrar('Ana'); assert.deepEqual([ana.p.gente, ana.p.fase], [1, undefined]); ana.manda({ t: 'partida' }); assert.equal(ana.p.fase, undefined, 'sola no empieza');
 const beto = entrar('Beto'), otro = entrar('Otro', 'aparte'), libre = entrar('Libre', ''); assert.equal(ana.p.gente, 2); assert.equal(libre.p, null, 'fuera de una sala no hay partida');
-beto.manda({ t: 'partida' }); assert.deepEqual([ana.p.r, ana.p.rondas, ana.p.fase, ana.p.jugadores.map((x) => x.nombre), ana.p.yo, beto.p.yo], [0, 10, 'carga', ['Ana', 'Beto'], 0, 1]);
+ana.manda({ t: 'rondas', n: 10, unico: true }); assert.equal(beto.p.unico, true); beto.manda({ t: 'partida' }); assert.deepEqual([ana.p.r, ana.p.rondas, ana.p.fase, ana.p.jugadores.map((x) => x.nombre), ana.p.yo, beto.p.yo], [0, 10, 'carga', ['Ana', 'Beto'], 0, 1]);
 assert.equal(otro.p.fase, undefined, 'la otra sala no se entera'); assert(!JSON.stringify(ana.recibido).includes(beto.id), 'no se filtran las claves');
 const mapas = [], suma = [0, 0]; let caro = null, lentas = 0;
 for (let r = 0; r < 10; r++) {
@@ -44,7 +44,7 @@ for (let r = 0; r < 10; r++) {
   if (r === 4) mundo = new Mundo(ctx, {}); // el servidor se durmió y volvió: la partida sigue
   await avanzar(4000 + 88e3); if (r !== 3) for (const [j, c] of [[ana, a], [beto, b]]) if (c.termino) j.manda({ t: 'ronda', mapa, datos: c.datos });
   if (caro) caro.manda({ t: 'ronda', mapa, datos: 'basura' });
-  if (r === 3 || !a.termino || !b.termino) await avanzar(8000); // nadie llega: se cierra sola
+  if (r === 3 || caro || !a.termino || !b.termino) await avanzar(8000); // falta alguien: se cierra sola
   const ta = r === 3 || !a.termino ? 10800 : a.tics, tb = r === 3 || !b.termino ? 10800 : b.tics; suma[0] += ta; suma[1] += tb;
   assert.equal(ana.p.fase, r === 9 ? 'fin' : 'tabla'); assert.deepEqual(ana.p.jugadores.slice(0, 2).map((x) => x.tics[r]), [ta, tb]);
   ana.manda({ t: 'ronda', mapa, datos: a.datos }); assert.equal(ana.p.jugadores[0].tics.length, r + 1, 'un solo intento');
@@ -56,8 +56,8 @@ assert.deepEqual(ana.p.jugadores.slice(0, 2).map((x) => x.tics.reduce((x, y) => 
 
 // Revancha, trampa con el reloj, quien se va no frena a los demás, y la sala vacía se limpia
 caro.manda({ t: 'partida' }); assert.deepEqual([ana.p.r, ana.p.fase, ana.p.jugadores.length], [0, 'carga', 3]); let mapa = ana.p.mapa; for (const j of [ana, beto]) j.manda({ t: 'listo', mapa }); assert.equal(ana.p.fase, 'carga'); caro.irse(); assert.equal(ana.p.fase, 'corre', 'no se espera a quien se fue'); assert.equal(ana.p.jugadores[2].aca, false);
-const c = correr(mapa, 0.55); await avanzar(6000); if (c.termino) ana.manda({ t: 'ronda', mapa, datos: c.datos }); assert.equal(ana.p.jugadores[0].tics[0], c.termino ? 10800 : undefined, 'no puede durar más que lo que pasó');
-beto.irse(); await avanzar(7100); assert.equal(ana.p.fase, c.termino ? 'tabla' : 'corre'); await avanzar(100e3); assert(['carga', 'corre', 'tabla'].includes(ana.p.fase));
+const c = correr(mapa, 0.55); await avanzar(6000); if (c.termino) ana.manda({ t: 'ronda', mapa, datos: c.datos }); assert.equal(ana.p.jugadores[0].tics[0], undefined, 'no puede durar más que lo que pasó');
+beto.irse(); await avanzar(60e3); assert.equal(ana.p.fase, 'corre'); if (c.termino) { ana.manda({ t: 'ronda', mapa, datos: c.datos }); await avanzar(7100); assert.equal(ana.p.fase, 'tabla', 'no se espera a quien se fue'); } await avanzar(100e3); assert(['carga', 'corre', 'tabla'].includes(ana.p.fase));
 const b2 = entrar('Beto', 'amigos', beto.id); assert.equal(b2.p.jugadores.filter((x) => x.nombre === 'Beto').length, 1, 'al volver sigue siendo el mismo'); b2.irse(); ana.irse();
 await avanzar(200e3); assert.equal(mundo.partidas.size, 0); assert.equal(exec('SELECT * FROM partidas').length, 0); assert.equal(alarma, null);
 
@@ -70,6 +70,17 @@ eva2.manda({ t: 'rondas', n: 7 }); assert.deepEqual([fito.p.rondas, fito.p.elegi
 for (let r = 0; r < 2; r++) { for (const j of [eva2, fito]) j.manda({ t: 'listo', mapa: fito.p.mapa }); assert.equal(fito.p.fase, 'corre'); await avanzar(99e3); assert.equal(fito.p.fase, r ? 'fin' : 'tabla'); if (!r) await avanzar(9100); }
 eva2.irse(); fito.irse(); await avanzar(3700e3); assert.equal(mundo.partidas.size, 0);
 
+// Con reintentos: vale el mejor, y cuando llegaron todos quedan 30 segundos
+let gise, hugo, vueltas; for (let i = 0; ; i++) { // otra sala si en ese mapa el piloto no da dos tiempos cortos distintos
+  assert(i < 12, 'ningún mapa sirvió'); gise = entrar('Gise', 'rep' + i); hugo = entrar('Hugo', 'rep' + i); assert.equal(gise.p.unico, false); gise.manda({ t: 'partida' }); mapa = gise.p.mapa; for (const j of [gise, hugo]) j.manda({ t: 'listo', mapa }); assert.equal(gise.p.queda, 94e3);
+  vueltas = [0.45, 0.55, 0.7].map((x) => correr(mapa, x)).filter((x) => x.termino && x.tics < 120 * 28).sort((x, y) => x.tics - y.tics); if (vueltas.length > 1 && vueltas[0].tics < vueltas.at(-1).tics) break; gise.irse(); hugo.irse(); await avanzar(300e3);
+}
+const [veloz, lerda] = [vueltas[0], vueltas.at(-1)];
+const mejor = (j) => j.p.jugadores[j.p.yo].tics[0], corre = (j, x) => j.manda({ t: 'ronda', mapa, datos: x.datos });
+await avanzar(4000 + lerda.tics / 0.12); corre(gise, lerda); assert.equal(mejor(gise), lerda.tics); assert(gise.p.queda > 40e3, 'mientras falte alguien, sigue el tiempo entero'); corre(gise, veloz); assert.equal(mejor(gise), lerda.tics, 'el segundo intento no entra en el tiempo que pasó');
+corre(hugo, lerda); assert.equal(gise.p.queda, 30e3); await avanzar(veloz.tics / 0.12); corre(gise, veloz); corre(hugo, veloz); assert.deepEqual([mejor(gise), mejor(hugo)], [veloz.tics, veloz.tics]); assert(gise.p.queda < 30e3, 'mejorar no alarga la ronda');
+assert.equal(gise.p.fase, 'corre'); await avanzar(gise.p.queda + 2100); assert.equal(gise.p.fase, 'tabla'); assert(!JSON.stringify(gise.p).includes('ult')); gise.irse(); hugo.irse(); await avanzar(300e3); assert.equal(mundo.partidas.size, 0);
+
 // Chat: el del mapa o sala queda ahí; el global llega a todos los conectados
 const chats = (j) => j.recibido.filter((x) => x.t === 'chat').map((x) => [x.x, x.c]); for (const j of [libre, otro]) j.recibido.length = 0;
 libre.manda({ t: 'chat', x: 'solo acá', c: 0 }); libre.manda({ t: 'chat', x: 'a todos', c: 1 }); assert.deepEqual(chats(otro), [['a todos', 1]]); assert.deepEqual(chats(libre), [['solo acá', 0], ['a todos', 1]]);
@@ -80,4 +91,4 @@ const l2 = entrar('Libre dos', ''); l2.recibido.length = libre.recibido.length =
 assert.equal(q.salas, 1, 'cuántos hay en salas, sin decir quiénes'); otro.manda({ t: 'quienes', mapa: '2031-01-05' }); assert.deepEqual([otro.recibido.at(-1).total, otro.recibido.at(-1).salas], [1, 0]);
 const lejos = entrar('Lejos', ''); lejos.hola('2031-01-05-3'); lejos.manda({ t: 'estoy', c: 1 }); l2.manda({ t: 'estoy', c: 0 }); l2.manda({ t: 'estoy', c: 9 }); libre.manda({ t: 'quienes', mapa: '2031-01-05' }); q = libre.recibido.at(-1).lista; assert.deepEqual(q.map((x) => [x.nombre, x.aca, x.m, x.c]).slice(-2), [['Libre dos', true, 1, 0], ['Lejos', false, 3, 1]], 'dónde está cada uno, primero los del mismo mapa'); lejos.irse();
 libre.manda({ t: 'm', e: 2, q: [[0, 1, 2, 3]] }); assert.deepEqual(l2.recibido.find((x) => x.t === 'm'), { t: 'm', n: libre.dato.n, e: 2, q: [[0, 1, 2, 3]] });
-console.log(`partida: diez rondas, ${suma.map((x) => (x / 120).toFixed(2)).join(' y ')} s, tiempos máximos, revancha, salidas, reconexión, limpieza, rondas a elección, chat y conectados bien (${lentas} carreras del piloto sin llegar)`);
+console.log(`partida: diez rondas, ${suma.map((x) => (x / 120).toFixed(2)).join(' y ')} s, tiempos máximos, revancha, salidas, reconexión, limpieza, rondas a elección, reintentos, chat y conectados bien (${lentas} carreras del piloto sin llegar)`);

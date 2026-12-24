@@ -6,7 +6,7 @@ Carreras diarias con gancho. Todos juegan los mismos mapas: cuatro por día, que
 `node servidor.mjs` y abrir http://localhost:5180
 Para jugar desde otro equipo de la misma red: `node servidor.mjs --red` y abrir la dirección que muestra.
 En la pausa, «Show FPS» muestra el rendimiento.
-Para probar otro día: http://localhost:5180/?dia=2026-12-26 (o `?dia=2026-12-26-3` para su tercer mapa)
+Para probar otro día: http://localhost:5180/?dia=2026-12-26 (o `?dia=2026-12-26-3` para su tercer mapa). `?mapa=3` es el tercero de hoy
 
 Con `?mapa=noche-abc` se abre un mapa al azar (temáticas: barrio, nieve, desierto, noche, selva, islas, otono, volcan, dulce).
 La primera vez hace falta `npm install`: trae el simulador de Cloudflare que usa la parte en línea.

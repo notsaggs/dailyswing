@@ -15,7 +15,7 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 - **Swing for speed.** A well-timed release gains more than holding forward or spamming the dash.
 - **Four new maps every day.** They open together at 00:00 UTC and you have the whole day to play them. Nine themes: floating town, snowy village, red canyon, neon city, jungle ruins, white islands, autumn temples, lava peaks and candy land.
 - **Live races.** See other players run the same map, and chat with them or with everyone online. You can mute anyone, and messages are not stored. Hold Tab to see who is online, where they are and their times.
-- **Matches with friends.** Open a private room and play up to 20 rounds on random maps (10 by default). Everyone starts at once, you get one try per round, and the lowest total time wins.
+- **Matches with friends.** Open a private room and play up to 20 rounds on random maps (10 by default). Everyone starts at once and can retry until the round ends, or the host can allow one try per round. The lowest total time wins.
 - **Two leaderboards.** One per map and one for the whole day: most maps finished first, then the lowest total time. The server replays the inputs of every race before accepting its time.
 - **Spectate.** Watch whoever is racing now, or the replays of the map's top ten. An eye shows how many people are watching you.
 - **Your own character.** Face, hair, outfit and extras.
