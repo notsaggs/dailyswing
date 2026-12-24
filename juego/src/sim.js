@@ -73,6 +73,21 @@ export function rayo(mundo, ox, oy, oz, d, max) {
   return mejor;
 }
 
+// Las casas que hay alrededor de un punto, en el mismo orden de siempre: así un paso no revisa las que están lejos.
+// SOBRA: además de lo que mide el jugador, lo que lo pueden correr varios choques en un mismo paso
+const CELDA = 16, SOBRA = 6, cercanas = new WeakMap(), NADA = []; let ultimas = null, celdas = null;
+const clave = (i, j) => (i + 4096) * 8192 + j + 4096;
+function casasCerca(cajas, x, z) {
+  if (cajas !== ultimas) {
+    ultimas = cajas; celdas = cercanas.get(cajas);
+    if (!celdas) {
+      cercanas.set(cajas, celdas = new Map());
+      for (const b of cajas) for (let i = Math.floor((b.x - b.hx - SOBRA) / CELDA); i <= Math.floor((b.x + b.hx + SOBRA) / CELDA); i++) for (let j = Math.floor((b.z - b.hz - SOBRA) / CELDA); j <= Math.floor((b.z + b.hz + SOBRA) / CELDA); j++) { const k = clave(i, j); if (celdas.has(k)) celdas.get(k).push(b); else celdas.set(k, [b]); }
+    }
+  }
+  return celdas.get(clave(Math.floor(x / CELDA), Math.floor(z / CELDA))) ?? NADA;
+}
+
 const giro = (a) => atan2(sin(a), cos(a));
 
 // Dónde se engancharía si apretaras ahora. Los globos tienen ayuda de puntería:
@@ -292,7 +307,7 @@ export function paso(mundo, e, en) {
 
   // Choques: esfera contra cajas
   e.piso = false;
-  for (const b of mundo.cajas) {
+  for (const b of casasCerca(mundo.cajas, e.x, e.z)) {
     const cx = Math.max(b.x - b.hx, Math.min(e.x, b.x + b.hx));
     const cz = Math.max(b.z - b.hz, Math.min(e.z, b.z + b.hz));
     let nx = e.x - cx, nz = e.z - cz;

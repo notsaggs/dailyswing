@@ -1,6 +1,6 @@
 // Aspecto de cada temática: luz, colores, fachadas y adornos. La forma del recorrido está en temas.js.
 import * as THREE from 'three';
-import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three'; // viene en el mismo archivo: herramientas/preparar.mjs
 
 // Pared con ventanas y revoque. remate: líneas que se agregan al final
 const casa = (crema, dintel, remate = '') => `

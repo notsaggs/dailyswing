@@ -30,6 +30,7 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
   - `src/barrio.js`: luz, casas, aros y niveles de gráficos (`NIVELES`). `src/nubes.js`: nubes. `src/efectos.js`: brillo, desenfoque y color.
   - `src/personaje.js`: personaje. `src/aspecto.js`: opciones del vestuario. `src/vestuario.js`: su panel. `src/rotulo.js`: el nombre con su letra, color, borde y animación.
   - `src/main.js`: controles, cámara e interfaz. `src/sonido.js`: sonidos.
+- `herramientas/preparar.mjs`: arma la copia reducida de Three.js que se descarga y la lista de archivos de `index.html`. Corre `npm run preparar` al usar algo nuevo de Three.js o al agregar un módulo; `npm test` avisa si falta. Three.js completo está en `herramientas/three/`.
 - `servidor/worker.js`: ranking y salas en vivo (Cloudflare). Vuelve a simular cada carrera antes de aceptarla. `wrangler.jsonc`: su configuración.
 - `pruebas/enlinea.mjs`: prueba la parte en línea. `pruebas/acompanar.mjs`: jugadores simulados para ver el multijugador.
 - `pruebas/partida.mjs`: prueba una partida entera con un reloj simulado, sin servidor. `pruebas/amigos.mjs <sala>`: jugadores simulados que juegan partidas en una sala.

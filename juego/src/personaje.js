@@ -1,6 +1,5 @@
 // El personaje: cabeza grande, manos sueltas, contorno grueso y sombra plana. Se arma con las piezas del vestuario. Mira hacia -z.
 import * as THREE from 'three';
-import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { PIELES, PELOS, TELAS, dibujarCara, dibujarNumero, sanear } from './aspecto.js';
 
 // Dos tonos nada más: luz y sombra
@@ -10,11 +9,17 @@ function toon(o) {
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * .66 + diffuseColor.rgb * .14;\n#include <opaque_fragment>'); };
   return m;
 }
-const contorno = new THREE.MeshBasicMaterial({ color: '#17132b', side: THREE.BackSide });
-contorno.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 esc = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); transformed += normalize(normal) * .042 / esc;'); };
+// El cuerpo entero es una sola malla: cada vértice sigue a una sola parte (skinIndex.x), así que alcanza con leer una matriz en vez de las cuatro de siempre
+const articular = (m, extra) => { const antes = m.onBeforeCompile; m.onBeforeCompile = (s) => { antes.call(m, s); s.vertexShader = s.vertexShader.replace('#include <skinbase_vertex>', 'mat4 parte = getBoneMatrix(skinIndex.x);').replace('#include <skinnormal_vertex>', 'objectNormal = (parte * vec4(objectNormal, 0.)).xyz;').replace('#include <skinning_vertex>', 'transformed = (parte * vec4(transformed, 1.)).xyz;'); extra?.(s); }; return m; };
+const contorno = articular(new THREE.MeshBasicMaterial({ color: '#17132b', side: THREE.BackSide }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 esc = vec3(length(parte[0].xyz), length(parte[1].xyz), length(parte[2].xyz)); transformed += normalize(normal) * .042 / esc;'); });
 
 // Todas las piezas pintadas usan este material: el color va en los vértices
-const pintura = toon({ vertexColors: true });
+const pintura = articular(toon({ vertexColors: true })), sombraCuerpo = articular(new THREE.MeshDepthMaterial());
+const ALCANCE = new THREE.Sphere(new THREE.Vector3(0, 0.25, 0), 2.4), quieta = THREE.Mesh.prototype.updateMatrixWorld;
+
+// Las formas básicas se calculan una vez y se comparten: son lo que más demora al vestir a alguien
+const formas = new Map();
+const forma = (Tipo, ...a) => { let m = formas.get(Tipo); if (!m) formas.set(Tipo, m = new Map()); const k = a.join(); let g = m.get(k); if (!g) m.set(k, g = new Tipo(...a)); return g; };
 
 // Estela de luz que sigue a un pie
 function estela(esc, { n, ancho, color }) {
@@ -23,12 +28,12 @@ function estela(esc, { n, ancho, color }) {
   const c = new Float32Array(n * 8), col = new THREE.Color(color), ix = [];
   for (let i = 0; i < n; i++) { const a = (1 - i / (n - 1)) ** 1.6; c.set([col.r, col.g, col.b, a, col.r, col.g, col.b, a], i * 8); if (i < n - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
   geo.setAttribute('color', new THREE.BufferAttribute(c, 4)); geo.setIndex(ix);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); m.frustumCulled = false; esc.add(m);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false })); m.frustumCulled = false; esc.add(m);
   const t = new THREE.Vector3(), l = new THREE.Vector3(), v = new THREE.Vector3();
   return {
     m, reset: (o) => p.forEach((q) => q.copy(o)),
     mover(o, camPos, dt) {
-      for (let i = n - 1; i > 0; i--) p[i].lerp(p[i - 1], 1 - Math.exp(-dt * 60)); p[0].copy(o);
+      for (let i = n - 1; i > 0; i--) p[i].lerp(p[i - 1], 1 - Math.exp(-dt * 60)); p[0].copy(o); if (!m.visible) return;
       const a = geo.attributes.position;
       for (let i = 0; i < n; i++) {
         t.copy(p[Math.max(0, i - 1)]).sub(p[Math.min(n - 1, i + 1)]); v.copy(camPos).sub(p[i]); l.crossVectors(t, v); const d = l.length(); if (d > 1e-5) l.multiplyScalar(ancho / d); else l.set(0, ancho, 0);
@@ -62,6 +67,7 @@ function tela(esc, { n, largo, ancho, cols, curva, borde }) {
           q.copy(x); cuerpo.worldToLocal(q); const lim = espalda(q.y); if (q.z < lim && Math.abs(q.x) < 0.6) { q.z = lim; x.copy(cuerpo.localToWorld(q)); }
         }
       }
+      if (!m.visible) return;
       for (let f = 0; f < filas; f++) {
         const i = Math.min(f, n - 1), a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], k = i / (n - 1);
         t.copy(b).sub(a); if (t.lengthSq() < 1e-8) t.set(0, -1, 0); t.normalize(); l.copy(der).addScaledVector(t, -der.dot(t)); if (l.lengthSq() < 1e-4) l.copy(atras); l.normalize(); nor.crossVectors(l, t).normalize(); // hacia el cuerpo o hacia afuera, según el sentido
@@ -109,6 +115,12 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   const estelas = fantasma ? [] : [-1, 1].map(() => estela(esc, { n: 9, ancho: 0.05, color: new THREE.Color('#fff0d0').multiplyScalar(0.8) }));
 
   // ---------- Armado ----------
+  // Las partes que se mueven, y cómo está cada una respecto del cuerpo entero. Se calcula solo si se lo va a dibujar
+  const partes = [cuerpo, cabeza, ...manos, pI.a, pD.a, pI.b, pD.b, ...alas], rel = partes.map(() => new THREE.Matrix4()), huesos = fantasma ? null : new THREE.Skeleton(partes, rel);
+  if (huesos) huesos.update = () => {
+    const a = huesos.boneMatrices; partes.forEach((p, i) => { if (!i) rel[0].copy(cuerpo.matrix); else rel[i].multiplyMatrices(p.parent === cuerpo || !p.parent ? rel[0] : rel[i - 2], p.matrix); rel[i].toArray(a, i * 16); });
+    if (huesos.boneTexture) huesos.boneTexture.needsUpdate = true;
+  };
   let sueltos = [], conColas = [], visible = true;
   function vestir(aspecto) {
     const a = sanear(aspecto); sueltos.forEach((o) => { o.removeFromParent(); o.geometry?.dispose(); if (o.material && o.material !== contorno && o.material !== pintura && o.material !== matF) { o.material.map?.dispose(); o.material.dispose(); } }); sueltos = [];
@@ -118,7 +130,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       if (!fantasma) { m.castShadow = true; if (!sinBorde) m.add(new THREE.Mesh(geo, contorno)); }
       return m;
     };
-    const bola = (r, w = 18, h = 14) => new THREE.SphereGeometry(r, w, h);
+    const bola = (r, w = 18, h = 14) => forma(THREE.SphereGeometry, r, w, h);
     const calco = (padre, geo, w, h, pinta, k = [1, 1, 1]) => {
       if (fantasma) return; const c = document.createElement('canvas'); c.width = w; c.height = h; pinta(c.getContext('2d'));
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -133,18 +145,18 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     const vuelta = (alto, w, h, pinta, desde = 0, cuanto = Math.PI * 2) => calco(cuerpo, lathe(Array.from({ length: 7 }, (_, i) => { const y = -alto + i * alto / 3; return [radioEn(y) + 0.01, y]; }), 24, desde, cuanto), w, h, pinta, F);
     if (a.prenda === 1) vuelta(0.27, 8, 128, (c) => { c.fillStyle = claro; for (let i = 0; i < 4; i++) c.fillRect(0, 10 + i * 31, 8, 15); });
     if (a.prenda === 2) {
-      pieza(cuerpo, new THREE.CapsuleGeometry(0.075, 0.2, 5, 14), arriba, 0, -0.13, -0.262, [1, 1, 0.55]).rotation.z = Math.PI / 2;
-      if (a.espalda !== 1) { pieza(cuerpo, new THREE.TorusGeometry(0.17, 0.06, 8, 22), arriba, 0, 0.3, 0).rotation.x = Math.PI / 2; for (const s of [-1, 1]) pieza(cuerpo, new THREE.CapsuleGeometry(0.014, 0.12, 3, 6), claro, s * 0.065, 0.16, -0.235, [1, 1, 1], true).rotation.x = 0.28; }
+      pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.075, 0.2, 5, 14), arriba, 0, -0.13, -0.262, [1, 1, 0.55]).rotation.z = Math.PI / 2;
+      if (a.espalda !== 1) { pieza(cuerpo, forma(THREE.TorusGeometry, 0.17, 0.06, 8, 22), arriba, 0, 0.3, 0).rotation.x = Math.PI / 2; for (const s of [-1, 1]) pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.014, 0.12, 3, 6), claro, s * 0.065, 0.16, -0.235, [1, 1, 1], true).rotation.x = 0.28; }
       if (a.espalda === 0 || a.espalda === 3) pieza(cuerpo, bola(0.21, 18, 12), arriba, 0, 0.25, 0.2, [1.12, 0.72, 0.72]).rotation.x = -0.35;
     }
     if (a.prenda === 3) {
       vuelta(0.3, 192, 192, (c) => { const p = (...l) => { c.beginPath(); l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); }; p([58, 0], [134, 0], [112, 192], [80, 192]); c.closePath(); c.fillStyle = claro; c.fill(); c.strokeStyle = TINTA; c.lineWidth = 7; p([58, 0], [80, 192]); c.stroke(); p([134, 0], [112, 192]); c.stroke(); c.lineWidth = 6; c.lineCap = 'round'; p([22, 128], [50, 112]); c.stroke(); p([170, 128], [142, 112]); c.stroke(); }, Math.PI - 0.8, 1.6);
-      pieza(cuerpo, new THREE.TorusGeometry(0.325, 0.034, 8, 26), tono, 0, -0.27, 0, [1, 0.84, 1]).rotation.x = Math.PI / 2; if (a.espalda !== 1) pieza(cuerpo, new THREE.TorusGeometry(0.17, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2;
+      pieza(cuerpo, forma(THREE.TorusGeometry, 0.325, 0.034, 8, 26), tono, 0, -0.27, 0, [1, 0.84, 1]).rotation.x = Math.PI / 2; if (a.espalda !== 1) pieza(cuerpo, forma(THREE.TorusGeometry, 0.17, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2;
     }
     if (a.prenda === 0) for (const atras of [0, 1]) calco(cuerpo, lathe(ys.map((y) => [radioEn(y) + 0.012, y]), 12, (atras ? 0 : Math.PI) - 0.72, 1.44), 192, 192, (c) => dibujarNumero(c, a.numero, arriba), F);
     for (const p of [pI, pD]) {
-      pieza(p.a, new THREE.CylinderGeometry(0.15, 0.175, 0.24, 14), color(a.short), 0, -0.1, 0);
-      pieza(p.b, new THREE.CylinderGeometry(0.105, 0.085, 0.24, 12), piel, 0, -0.1, 0);
+      pieza(p.a, forma(THREE.CylinderGeometry, 0.15, 0.175, 0.24, 14), color(a.short), 0, -0.1, 0);
+      pieza(p.b, forma(THREE.CylinderGeometry, 0.105, 0.085, 0.24, 12), piel, 0, -0.1, 0);
       pieza(p.b, bola(0.13, 16, 10), color(a.zapas), 0, -0.22, -0.045, [0.92, 0.72, 1.4]);
     }
     manos.forEach((m) => pieza(m, bola(0.155), piel));
@@ -152,13 +164,13 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     // Cabeza
     const C = 0.4; pieza(cabeza, bola(0.42, 26, 20), piel, 0, C, 0);
     for (const s of [-1, 1]) pieza(cabeza, bola(0.09, 10, 8), piel, s * 0.42, C - 0.03, 0.02, [0.7, 1, 1]);
-    const cara = calco(cabeza, new THREE.SphereGeometry(0.427, 28, 20, Math.PI * 1.5 - 1, 2, 0.8, 1.6), 320, 256, (c) => dibujarCara(c, a)); if (cara) cara.position.y = C;
+    const cara = calco(cabeza, forma(THREE.SphereGeometry, 0.427, 28, 20, Math.PI * 1.5 - 1, 2, 0.8, 1.6), 320, 256, (c) => dibujarCara(c, a)); if (cara) cara.position.y = C;
 
     // Pelo
-    const tapado = a.cabeza === 1 || a.cabeza === 6, casquete = (t = 1.72, giro = 0.5, r = 0.452) => { pieza(cabeza, new THREE.SphereGeometry(r, 26, 14, 0, Math.PI * 2, 0, t), pelo, 0, C, 0).rotation.x = giro; };
+    const tapado = a.cabeza === 1 || a.cabeza === 6, casquete = (t = 1.72, giro = 0.5, r = 0.452) => { pieza(cabeza, forma(THREE.SphereGeometry, r, 26, 14, 0, Math.PI * 2, 0, t), pelo, 0, C, 0).rotation.x = giro; };
     // Coloca algo sobre la cabeza: vuelta alrededor y altura, en radianes
     const sobre = (geo, vuelta, alto, r, k, c = pelo) => { const d = new THREE.Vector3(Math.sin(vuelta) * Math.cos(alto), Math.sin(alto), -Math.cos(vuelta) * Math.cos(alto)); const m = pieza(cabeza, geo, c, d.x * r, C + d.y * r, d.z * r, k); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); return m; };
-    const mechon = (h = 0.26, r = 0.13) => new THREE.ConeGeometry(r, h, 9);
+    const mechon = (h = 0.26, r = 0.13) => forma(THREE.ConeGeometry, r, h, 9);
     const flequillo = () => { for (const [v, al, s] of [[-0.62, 0.52, 0.9], [-0.18, 0.62, 1.05], [0.32, 0.6, 1]]) sobre(bola(0.17, 12, 10), v, al, 0.4, [1.15 * s, 0.5, 0.75 * s]); };
     [
       () => {},
@@ -166,7 +178,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       () => { casquete(); if (!tapado) for (const [v, al] of [[0, 0.75], [0.7, 0.62], [-0.7, 0.62], [1.5, 0.75], [-1.5, 0.75], [0, 1.5], [2.4, 0.6], [-2.4, 0.6], [3.14, 0.95], [3.14, 0.2]]) sobre(mechon(0.34), v, al, 0.52); },
       () => { casquete(1.5, 0.12, 0.468); pieza(cabeza, bola(0.4, 20, 14), pelo, 0, C - 0.1, 0.11, [1.13, 0.86, 0.94]); },
       () => { casquete(); if (!tapado) flequillo(); pieza(cabeza, bola(0.4, 20, 14), pelo, 0, C - 0.24, 0.2, [1.06, 1.22, 0.62]); },
-      () => { casquete(); if (!tapado) flequillo(); pieza(cabeza, bola(0.1, 12, 10), tono, 0, C + 0.12, 0.46); pieza(cabeza, new THREE.CapsuleGeometry(0.12, 0.3, 5, 12), pelo, 0, C - 0.06, 0.6).rotation.x = -0.35; },
+      () => { casquete(); if (!tapado) flequillo(); pieza(cabeza, bola(0.1, 12, 10), tono, 0, C + 0.12, 0.46); pieza(cabeza, forma(THREE.CapsuleGeometry, 0.12, 0.3, 5, 12), pelo, 0, C - 0.06, 0.6).rotation.x = -0.35; },
       () => { casquete(); if (!tapado) { flequillo(); pieza(cabeza, bola(0.2), pelo, 0, C + 0.55, 0.12); } else pieza(cabeza, bola(0.15), pelo, 0, C - 0.14, 0.48); },
       () => { casquete(1.7, 0.45, 0.46); for (let i = 0; i < 20; i++) { const al = tapado ? 0.1 - (i % 3) * 0.2 : 1.45 - i * 0.078, v = i * 2.4; if (Math.cos(v) > 0.35 && al < 0.55) continue; sobre(bola(0.15, 12, 9), v, al, 0.45); } },
       () => { if (tapado) return casquete(); for (let i = 0; i < 6; i++) { const al = 0.75 + i * 0.36; sobre(mechon(0.42 - Math.abs(i - 2) * 0.03, 0.14), al > 1.57 ? Math.PI : 0, al > 1.57 ? Math.PI - al : al, 0.5); } },
@@ -175,54 +187,59 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     // Sombreros
     [
       () => {},
-      () => { pieza(cabeza, new THREE.SphereGeometry(0.485, 26, 12, 0, Math.PI * 2, 0, 1.5), tono, 0, C + 0.05, 0.01).rotation.x = 0.1; pieza(cabeza, new THREE.CylinderGeometry(0.3, 0.3, 0.05, 22), tono, 0, C + 0.13, -0.47, [1, 1, 0.95]).rotation.x = 0.12; pieza(cabeza, bola(0.055, 10, 8), tono, 0, C + 0.54, 0.06); },
-      () => { pieza(cabeza, new THREE.TorusGeometry(0.455, 0.05, 8, 30), tono, 0, C + 0.13, 0.02, [1, 1, 1.4]).rotation.x = Math.PI / 2 + 0.22; },
-      () => { for (const s of [-1, 1]) { sobre(new THREE.ConeGeometry(0.17, 0.32, 14), s * 1.5, 0.92, 0.55, [1, 1, 0.65], tono); sobre(new THREE.ConeGeometry(0.09, 0.2, 10), s * 1.38, 0.9, 0.56, [1, 1, 0.65], '#ff9fbf').children[0]?.removeFromParent(); } },
-      () => { pieza(cabeza, new THREE.TorusGeometry(0.27, 0.05, 10, 30), '#ffd23f', 0, C + 0.68, 0).rotation.x = Math.PI / 2 + 0.12; },
-      () => { pieza(cabeza, new THREE.CylinderGeometry(0.3, 0.27, 0.16, 20), '#ffc928', 0, C + 0.47, 0.03); for (let i = 0; i < 6; i++) pieza(cabeza, new THREE.ConeGeometry(0.09, 0.2, 8), '#ffc928', Math.sin(i * 1.047) * 0.24, C + 0.62, 0.03 + Math.cos(i * 1.047) * 0.24); pieza(cabeza, bola(0.05, 10, 8), tono, 0, C + 0.47, -0.27); },
-      () => { pieza(cabeza, new THREE.SphereGeometry(0.505, 26, 14, 0, Math.PI * 2, 0, 1.62), tono, 0, C + 0.02, 0.01).rotation.x = 0.28; pieza(cabeza, new THREE.TorusGeometry(0.5, 0.035, 8, 24, 2.3), '#fff6e6', 0, C + 0.03, 0.02).rotation.set(0, Math.PI / 2, 0.75); },
+      () => { pieza(cabeza, forma(THREE.SphereGeometry, 0.485, 26, 12, 0, Math.PI * 2, 0, 1.5), tono, 0, C + 0.05, 0.01).rotation.x = 0.1; pieza(cabeza, forma(THREE.CylinderGeometry, 0.3, 0.3, 0.05, 22), tono, 0, C + 0.13, -0.47, [1, 1, 0.95]).rotation.x = 0.12; pieza(cabeza, bola(0.055, 10, 8), tono, 0, C + 0.54, 0.06); },
+      () => { pieza(cabeza, forma(THREE.TorusGeometry, 0.455, 0.05, 8, 30), tono, 0, C + 0.13, 0.02, [1, 1, 1.4]).rotation.x = Math.PI / 2 + 0.22; },
+      () => { for (const s of [-1, 1]) { sobre(forma(THREE.ConeGeometry, 0.17, 0.32, 14), s * 1.5, 0.92, 0.55, [1, 1, 0.65], tono); sobre(forma(THREE.ConeGeometry, 0.09, 0.2, 10), s * 1.38, 0.9, 0.56, [1, 1, 0.65], '#ff9fbf').children[0]?.removeFromParent(); } },
+      () => { pieza(cabeza, forma(THREE.TorusGeometry, 0.27, 0.05, 10, 30), '#ffd23f', 0, C + 0.68, 0).rotation.x = Math.PI / 2 + 0.12; },
+      () => { pieza(cabeza, forma(THREE.CylinderGeometry, 0.3, 0.27, 0.16, 20), '#ffc928', 0, C + 0.47, 0.03); for (let i = 0; i < 6; i++) pieza(cabeza, forma(THREE.ConeGeometry, 0.09, 0.2, 8), '#ffc928', Math.sin(i * 1.047) * 0.24, C + 0.62, 0.03 + Math.cos(i * 1.047) * 0.24); pieza(cabeza, bola(0.05, 10, 8), tono, 0, C + 0.47, -0.27); },
+      () => { pieza(cabeza, forma(THREE.SphereGeometry, 0.505, 26, 14, 0, Math.PI * 2, 0, 1.62), tono, 0, C + 0.02, 0.01).rotation.x = 0.28; pieza(cabeza, forma(THREE.TorusGeometry, 0.5, 0.035, 8, 24, 2.3), '#fff6e6', 0, C + 0.03, 0.02).rotation.set(0, Math.PI / 2, 0.75); },
     ][a.cabeza]();
 
     // Espalda
     alas.forEach((w) => { w.removeFromParent(); }); conColas = [];
-    if (a.espalda === 1) { pieza(cuerpo, new THREE.TorusGeometry(0.19, 0.085, 10, 22), tono, 0, 0.33, 0).rotation.x = Math.PI / 2; conColas = bufanda; }
-    if (a.espalda === 2) { pieza(cuerpo, new THREE.TorusGeometry(0.2, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2; conColas = capa; }
-    if (a.espalda === 3) alas.forEach((w, i) => { const s = i ? 1 : -1; w.position.set(s * 0.1, 0.12, 0.27); cuerpo.add(w); for (const [x, y, k, r] of [[0.3, 0.17, 1, 0.75], [0.31, 0, 0.85, 0.25], [0.25, -0.14, 0.62, -0.2]]) pieza(w, new THREE.CapsuleGeometry(0.1 * k, 0.32 * k, 5, 12), '#ffffff', s * x, y, 0, [1, 1, 0.5]).rotation.z = -s * (Math.PI / 2 - r); });
-    if (a.espalda === 4) { pieza(cuerpo, new THREE.CapsuleGeometry(0.2, 0.16, 6, 16), tono, 0, 0.02, 0.32, [1.15, 1, 0.75]); pieza(cuerpo, new THREE.CapsuleGeometry(0.1, 0.12, 5, 12), tono, 0, -0.1, 0.46, [1.3, 0.8, 0.6]).rotation.z = Math.PI / 2; }
+    if (a.espalda === 1) { pieza(cuerpo, forma(THREE.TorusGeometry, 0.19, 0.085, 10, 22), tono, 0, 0.33, 0).rotation.x = Math.PI / 2; conColas = bufanda; }
+    if (a.espalda === 2) { pieza(cuerpo, forma(THREE.TorusGeometry, 0.2, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2; conColas = capa; }
+    if (a.espalda === 3) alas.forEach((w, i) => { const s = i ? 1 : -1; w.position.set(s * 0.1, 0.12, 0.27); cuerpo.add(w); for (const [x, y, k, r] of [[0.3, 0.17, 1, 0.75], [0.31, 0, 0.85, 0.25], [0.25, -0.14, 0.62, -0.2]]) pieza(w, forma(THREE.CapsuleGeometry, 0.1 * k, 0.32 * k, 5, 12), '#ffffff', s * x, y, 0, [1, 1, 0.5]).rotation.z = -s * (Math.PI / 2 - r); });
+    if (a.espalda === 4) { pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.2, 0.16, 6, 16), tono, 0, 0.02, 0.32, [1.15, 1, 0.75]); pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.1, 0.12, 5, 12), tono, 0, -0.1, 0.46, [1.3, 0.8, 0.6]).rotation.z = Math.PI / 2; }
     for (const c of colas) { c.pintar(tono); c.m.visible = visible && conColas.includes(c); }
     if (!fantasma) unir();
   }
-  // Junta las piezas que se mueven a la par en una sola malla, y sus contornos en otra: se ve igual y la placa recibe muchos menos pedidos
+  // Junta todas las piezas en una sola malla, y sus contornos en otra: se ve igual y la placa recibe muchos menos pedidos
   function unir() {
-    const porPadre = new Map(); for (const m of sueltos) if (m.parent && !m.material.map) { if (!porPadre.has(m.parent)) porPadre.set(m.parent, []); porPadre.get(m.parent).push(m); }
-    const k = new THREE.Color(), giro = new THREE.Matrix3(), m4 = new THREE.Matrix4();
-    for (const [padre, l] of porPadre) {
-      const llenos = [], bordes = [];
+    const piezas = sueltos.filter((m) => m.parent && !m.material.map), v = new THREE.Vector3(), giro = new THREE.Matrix3(), m4 = new THREE.Matrix4();
+    const juntar = (l, mat, borde) => {
+      let nv = 0, ni = 0; for (const m of l) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = borde ? null : new Float32Array(nv * 3), parte = new Float32Array(nv), ix = new Uint16Array(ni); let b = 0, k = 0;
       for (const m of l) {
-        m.updateMatrix(); const g = m.geometry.clone(); g.deleteAttribute('uv'); const n = g.attributes.position.count;
-        if (m.children.length) { const b = g.clone(); b.attributes.position.applyMatrix4(m.matrix); b.attributes.normal.applyMatrix3(giro.setFromMatrix4(m4.makeRotationFromQuaternion(m.quaternion))); bordes.push(b); }
-        const c = new Float32Array(n * 3); k.copy(m.material.color); for (let i = 0; i < n; i++) k.toArray(c, i * 3); g.applyMatrix4(m.matrix); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); llenos.push(g);
-        m.removeFromParent(); m.geometry.dispose(); m.material.dispose();
+        const { position: P, normal: N } = m.geometry.attributes, I = m.geometry.index.array, n = P.count, c = m.material.color, quien = partes.indexOf(m.parent);
+        if (borde) giro.setFromMatrix4(m4.makeRotationFromQuaternion(m.quaternion)); else giro.getNormalMatrix(m.matrix); // el contorno se corre según la forma sin estirar
+        for (let i = 0; i < n; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(m.matrix).toArray(pos, (b + i) * 3); v.fromBufferAttribute(N, i); (borde ? v.applyMatrix3(giro) : v.applyNormalMatrix(giro)).toArray(nor, (b + i) * 3);
+          if (col) c.toArray(col, (b + i) * 3); parte[b + i] = quien;
+        }
+        for (let i = 0; i < I.length; i++) ix[k++] = I[i] + b; b += n;
       }
-      const poner = (gs, mat) => { if (!gs.length) return; const m = new THREE.Mesh(mergeGeometries(gs), mat); padre.add(m); sueltos.push(m); return m; };
-      poner(llenos, pintura).castShadow = true; poner(bordes, contorno);
-    }
-    sueltos = sueltos.filter((m) => m.parent);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(parte, 1)); g.setIndex(new THREE.BufferAttribute(ix, 1));
+      const m = new THREE.SkinnedMesh(g, mat); m.skeleton = huesos; m.boundingSphere = ALCANCE; m.matrixAutoUpdate = false; m.updateMatrixWorld = quieta; m.geometry.boundingSphere = ALCANCE; cuerpo.parent.add(m); sueltos.push(m); return m;
+    };
+    for (const m of piezas) m.updateMatrix(); const lleno = juntar(piezas, pintura); lleno.castShadow = true; lleno.customDepthMaterial = sombraCuerpo; juntar(piezas.filter((m) => m.children.length), contorno, true);
+    for (const m of piezas) { m.removeFromParent(); m.material.dispose(); }
+    sueltos = sueltos.filter((m) => m.parent); for (const m of sueltos) { m.updateMatrix(); m.matrixAutoUpdate = false; }
   }
   vestir(aspecto);
 
   // ---------- Movimiento: cada pieza es un resorte que llega a su pose con un poco de rebote ----------
-  const resortes = new Map();
-  const ir = (v, eje, meta, dt, k = 170, c = 17) => {
-    let r = resortes.get(v); if (!r) resortes.set(v, r = { x: 0, y: 0, z: 0 });
-    for (let resto = Math.min(dt, 0.05); resto > 0; resto -= 0.008) { const h = Math.min(resto, 0.008); r[eje] += ((meta - v[eje]) * k - r[eje] * c) * h; v[eje] += r[eje] * h; }
+  const vels = new Float64Array(16);
+  const ir = (n, x, meta, dt, k = 170, c = 17) => {
+    let r = vels[n]; for (let resto = Math.min(dt, 0.05); resto > 0; resto -= 0.008) { const h = Math.min(resto, 0.008); r += ((meta - x) * k - r * c) * h; x += r * h; }
+    vels[n] = r; return x;
   };
   const arriba = new THREE.Vector3(0, 1, 0), fr = new THREE.Vector3(0, 0, -1), der = new THREE.Vector3(1, 0, 0), atr = new THREE.Vector3(), base = new THREE.Matrix4(), qo = new THREE.Quaternion(), tmp = new THREE.Vector3(), agarre = new THREE.Vector3(), eje = new THREE.Vector3(0, 1, 0), frAntes = new THREE.Vector3(0, 0, -1);
   let fase = 0, vuelta = 0, ladeo = 0, gAntes = 0, tG = 0, meneo = 0, vira = 0;
   const pose = (dt, o) => {
-    for (const i of [0, 1]) { const h = i ? o.D : o.I; ir(manos[i].position, 'x', h[0], dt, 210, 19); ir(manos[i].position, 'y', h[1], dt, 210, 19); ir(manos[i].position, 'z', h[2], dt, 210, 19); }
-    ir(pI.a.rotation, 'x', o.pI[0], dt); ir(pI.b.rotation, 'x', o.pI[1], dt); ir(pD.a.rotation, 'x', o.pD[0], dt); ir(pD.b.rotation, 'x', o.pD[1], dt);
-    ir(pI.a.rotation, 'z', -(o.abre || 0), dt); ir(pD.a.rotation, 'z', o.abre || 0, dt); ir(cabeza.rotation, 'x', o.cab || 0, dt, 90, 12); ir(cabeza.rotation, 'z', o.lad || 0, dt, 90, 12);
+    for (let i = 0; i < 2; i++) { const h = i ? o.D : o.I, p = manos[i].position, n = i * 3; p.set(ir(n, p.x, h[0], dt, 210, 19), ir(n + 1, p.y, h[1], dt, 210, 19), ir(n + 2, p.z, h[2], dt, 210, 19)); }
+    const abre = o.abre || 0; let r = pI.a.rotation; r.set(ir(6, r.x, o.pI[0], dt), 0, ir(7, r.z, -abre, dt)); r = pD.a.rotation; r.set(ir(8, r.x, o.pD[0], dt), 0, ir(9, r.z, abre, dt));
+    r = pI.b.rotation; r.x = ir(10, r.x, o.pI[1], dt); r = pD.b.rotation; r.x = ir(11, r.x, o.pD[1], dt); r = cabeza.rotation; r.set(ir(12, r.x, o.cab || 0, dt, 90, 12), 0, ir(13, r.z, o.lad || 0, dt, 90, 12));
   };
 
   // Animaciones elegidas por el jugador. Cada una da su pose, y cuánto salta, se menea y gira el cuerpo
@@ -299,7 +316,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     if (actua && gesto === 5 && cam) numerar(cam, tG <= dt); else if (cifras) sinCifras();
     if (cam) {
       conColas.forEach((c) => c.mover(cuerpo.localToWorld(c === capa[0] ? agarre.set(0, 0.29, 0.25) : agarre.set(-0.1, 0.31, 0.27)), cuerpo, dt, t, v));
-      estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.mover(agarre, cam, dt); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26; });
+      estelas.forEach((c, i) => { (i ? pD : pI).b.getWorldPosition(agarre); c.m.material.opacity = Math.max(0, Math.min(0.5, (v - 26) / 30)); c.m.visible = g.visible && v > 26; c.mover(agarre, cam, dt); });
     }
   }
   return {

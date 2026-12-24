@@ -55,7 +55,8 @@ export function ponerLaseres(pts, r, todos, ancho) {
 // ¿El jugador está tocando un rayo encendido?
 export function quema(laseres, x, y, z, t, radio = RADIO) {
   for (const l of laseres) {
-    const dx = x - l.x, dz = z - l.z, c = cos(l.yaw), s = sin(l.yaw), n = dx * s + dz * c;
+    const dx = x - l.x, dz = z - l.z; if (dx * dx + dz * dz > 600) continue; // más lejos que los 22 m de abajo: no hace falta girar nada
+    const c = cos(l.yaw), s = sin(l.yaw), n = dx * s + dz * c;
     if (n > radio || n < -radio) continue;
     const u = dx * c - dz * s, v = y - l.y;
     if (Math.abs(u) > 22 || Math.abs(v) > 22) continue;

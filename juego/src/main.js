@@ -19,9 +19,11 @@ import { crearLogros } from './logros.js';
 import { crearChat } from './chat.js';
 import { crearPartida } from './partida.js';
 import { crearConectados } from './conectados.js';
+import { pantalla } from './pantalla.js';
 import * as sonido from './sonido.js';
 
 const $ = (id) => document.getElementById(id);
+const poner = (el, texto) => { if (el.textContent !== texto) el.textContent = texto; }; // escribir lo mismo igual obliga a rehacer la página
 const seg = segundos; traducirPagina();
 const tactil = matchMedia('(pointer: coarse)').matches;
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -223,7 +225,7 @@ async function ponerMapa(k) {
   cambiandoMapa = true; red.cambiarMapa(k); await respiro(); const nuevo = mapaDelDia(k, '', true); await respiro();
   elenco.removeFromParent(); vista.soltar(); vista = crearEscena(nuevo, $('lienzo'), vista); vista.esc.add(elenco); vista.graficos(pideGraficos);
   mundo = nuevo; e = crearEstado(mundo); marca = rival = ultVuelo = null; ponerAros(); tDemo = 0; yaw = 0; pos.copy(mundo.inicio); foco.copy(pos); vista.cortar(); fBot.ver(false); fMio.ver(false);
-  await respiro(); cambiandoMapa = false; cuadro(performance.now()); await respiro();
+  await respiro(); await vista.preparar(); cambiandoMapa = false; cuadro(performance.now()); await respiro();
 }
 const partida = crearPartida(red, {
   ponerMapa,
@@ -332,9 +334,9 @@ let aire = 0; const sobre = new THREE.Vector3(); // sube: aureola, corona o cres
 function posar(dt) {
   giroV += (metaV - giroV) * (1 - Math.exp(-dt * 9)); vel.set(0, 0, 0); const es = con67(); if (es !== era67) { era67 = es; t67 = es ? GESTOS[SECRETO - 1].dura : 0; } t67 -= dt; // al ponerse el 67 lo muestra
   yo.mirar(giroV); yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position, gesto: t67 > 0 ? SECRETO : 0 });
-  const alto = innerHeight > innerWidth, { cabeza, corte } = vestuario.aspecto(), sube = [4, 5].includes(cabeza) || corte === 8 && !cabeza ? 0.3 : 0; aire += ((alto && vestuario.enNombre() ? 1 + sube : 0) - aire) * (1 - Math.exp(-dt * 8)); const d = alto ? 6.6 + 2.2 * aire : 5.2; // en un teléfono se aleja para que entre el nombre
+  const alto = pantalla.alto > pantalla.ancho, { cabeza, corte } = vestuario.aspecto(), sube = [4, 5].includes(cabeza) || corte === 8 && !cabeza ? 0.3 : 0; aire += ((alto && vestuario.enNombre() ? 1 + sube : 0) - aire) * (1 - Math.exp(-dt * 8)); const d = alto ? 6.6 + 2.2 * aire : 5.2; // en un teléfono se aleja para que entre el nombre
   cam.position.set(pos.x, pos.y + 0.75, pos.z - d); cam.lookAt(pos.x, pos.y + 0.28, pos.z); cam.fov = 34;
-  cam.setViewOffset(innerWidth, innerHeight, alto ? 0 : -innerWidth * 0.19, alto ? innerHeight * (0.29 - 0.035 * aire) : 0, innerWidth, innerHeight); cam.updateMatrixWorld();
+  cam.setViewOffset(pantalla.ancho, pantalla.alto, alto ? 0 : -pantalla.ancho * 0.19, alto ? pantalla.alto * (0.29 - 0.035 * aire) : 0, pantalla.ancho, pantalla.alto); cam.updateMatrixWorld();
   rivales.rotular('yo', red.nombre(), sobre.copy(pos).setY(pos.y + sube), '', miEstilo, alto ? 1.25 : 1.7);
 }
 function capturar() {
@@ -490,7 +492,7 @@ function camaraDetras(p, y, pi, vel, gancho, dt) {
   const k = Math.max(0, Math.min(1, (v - 8) / 44)), quiere = 64 + ex * (34 * k * k * (1.6 - 0.6 * k) + tiron + golpeFov * 17);
   golpeFov = Math.max(0, golpeFov - dt * 2.6);
   campo += (quiere - campo) * (1 - Math.exp(-dt * (quiere > campo ? 11 : 4.5)));
-  cam.fov = Math.min(118, campo + (innerHeight > innerWidth ? 12 : 0)); cam.updateProjectionMatrix();
+  cam.fov = Math.min(118, campo + (pantalla.alto > pantalla.ancho ? 12 : 0)); cam.updateProjectionMatrix();
 }
 
 function flechaAlAro() {
@@ -499,7 +501,7 @@ function flechaAlAro() {
   aux.applyMatrix4(cam.projectionMatrix); let x = aux.x, y = aux.y; if (detras) { x = -x; y = -y; }
   if (!detras && Math.abs(x) < 0.95 && Math.abs(y) < 0.95) { f.style.display = 'none'; return; }
   const k = 0.86 / Math.max(Math.abs(x), Math.abs(y), 0.001); x *= k; y *= k;
-  f.style.display = 'block'; f.style.transform = `translate(${(x + 1) / 2 * innerWidth}px,${(1 - y) / 2 * innerHeight}px) rotate(${Math.atan2(x * innerWidth, y * innerHeight)}rad)`;
+  f.style.display = 'block'; f.style.transform = `translate(${(x + 1) / 2 * pantalla.ancho}px,${(1 - y) / 2 * pantalla.alto}px) rotate(${Math.atan2(x * pantalla.ancho, y * pantalla.alto)}rad)`;
 }
 
 // Rendimiento en pantalla: apagado salvo que se active en la pausa
@@ -525,7 +527,7 @@ function cuadro(ms) {
       if (e.eventos.length) sucesos();
       if (e.termino) terminar();
     }
-    if (!e.termino) $('reloj').textContent = seg(tiempo(e));
+    if (!e.termino) poner($('reloj'), seg(tiempo(e)));
   }
   const enCarrera = estado === 'jugando' || estado === 'pausa';
   rivales.calcular(dt, estado !== 'vestuario');
@@ -549,8 +551,8 @@ function cuadro(ms) {
         const m = vista.marca; m.visible = true; m.position.set(g.x, g.y, g.z); m.quaternion.copy(cam.quaternion);
         m.scale.setScalar(Math.max(1.5, cam.position.distanceTo(m.position) * 0.04) * (e.gancho ? 0.75 : 1)); m.material.color.set(e.gancho ? '#ffcb1f' : '#ffffff');
       }
-      $('carga').className = e.dash ? 'lista' : '';
-      $('velocidad').firstElementChild.textContent = Math.round(v * 3.6); ayudar();
+      const lista = e.dash ? 'lista' : ''; if ($('carga').className !== lista) $('carga').className = lista;
+      poner($('velocidad').firstElementChild, String(Math.round(v * 3.6))); ayudar();
     }
     flechaAlAro();
   } else if (estado === 'vestuario') posar(dt);
@@ -573,7 +575,7 @@ function cuadro(ms) {
   if (verFps) contar(ms);
 }
 // El primer cuadro prepara la placa de video: se hace detrás de la pantalla de carga
-estado = 'menu'; cuadro(performance.now()); await avance(1); if (estado === 'menu') cambiar('menu'); render.setAnimationLoop(cuadro);
+await vista.preparar(); estado = 'menu'; cuadro(performance.now()); await avance(1); if (estado === 'menu') cambiar('menu'); render.setAnimationLoop(cuadro);
 $('cargando').classList.add('fuera'); setTimeout(() => $('cargando').remove(), 700);
 
 // Solo en la computadora de desarrollo, para las pruebas

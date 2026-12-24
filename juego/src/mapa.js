@@ -195,7 +195,7 @@ export function correrBot(mundo, ancho = 3) {
         for (let i = Math.round(seg / DT); i > 0 && !e.termino && !e.caidas && !e.roto; i--) {
           pilotear(mundo, e, en, desvio);
           paso(mundo, e, en);
-          if (e.tick % 4 === 0 || e.termino) tramo.push(foto(e));
+          if (e.tick % 4 === 0 || e.termino) tramo.push([e.x, e.y, e.z, e.gancho]);
         }
       };
       avanzar(espera + 1.5 * DT);
@@ -222,7 +222,7 @@ export function correrBot(mundo, ancho = 3) {
   if (!mejor) return { termino: false, tiempo: 0, rastro: [], parciales: [] };
   const tramos = [];
   for (let n = mejor; n; n = n.padre) tramos.unshift(n.tramo);
-  return { termino: true, tiempo: tiempo(mejor.e), parciales: mejor.e.parciales, rastro: tramos.flat() };
+  return { termino: true, tiempo: tiempo(mejor.e), parciales: mejor.e.parciales, rastro: tramos.flat().map(([x, y, z, gancho]) => foto({ x, y, z, gancho })) }; // se redondea solo el que quedó
 }
 
 // Una muestra del recorrido, 30 por segundo

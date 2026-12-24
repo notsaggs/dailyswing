@@ -79,7 +79,7 @@ export function crearNubes(esc, mundo, u, r) {
       void main(){ vUv = uv * 2. - 1.; vS = aS; vec3 w = aP.xyz + vec3(sin(uT * .05 + aS.x * 6.) * 2., 0., 0.); vec4 c = viewMatrix * vec4(w, 1.); c.xy += position.xy * aP.w * 2.1; vD = -c.z; vR = c.xyz; gl_Position = projectionMatrix * c; }`,
     fragmentShader: `varying vec2 vUv; varying vec2 vS; varying float vD; varying vec3 vR; uniform vec3 uNube, uSol, uSombra, uDir, uNiebla, uMedio; uniform float uT; ${RUIDO}
       void main(){
-        vec2 q = vUv * 1.5 + vS.x * 37. + uT * .012; float n = fbm(q), n2 = fbm(q * 2.3 + 11.), r = length(vUv);
+        vec2 q = vUv * 1.5 + vS.x * 37. + uT * .012; float n = fbm(q), r = length(vUv); if (1. - r + (n - .5) * .95 + .18 < .12) discard; float n2 = fbm(q * 2.3 + 11.); // ahí ya no queda nube, sea cual sea el detalle
         float d = 1. - r + (n - .5) * .95 + (n2 - .5) * .35, a = smoothstep(.12, .5, d); if (a < .01) discard;
         float e = .09; vec2 g = vec2(fbm(q + vec2(e, 0.)) - n, fbm(q + vec2(0., e)) - n) / e;
         vec3 nor = normalize(vec3(vUv * .95 - g * .55, sqrt(max(.05, 1. - r * r)))), sol = normalize((viewMatrix * vec4(uDir, 0.)).xyz);

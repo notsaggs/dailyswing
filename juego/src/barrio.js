@@ -1,6 +1,6 @@
 // Todo lo que rodea al jugador: luz, cielo, nubes, barrio flotante, globos y aros.
 import * as THREE from 'three';
-import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three'; // viene en el mismo archivo: herramientas/preparar.mjs
 import { azar } from './mapa.js';
 import { crearEfectos } from './efectos.js';
 import { crearNubes, RUIDO } from './nubes.js';
@@ -183,16 +183,17 @@ export function crearEscena(mundo, lienzo, antes) {
     const g = new THREE.Group(); g.position.set(a.x, a.y, a.z); g.rotation.y = a.yaw; esc.add(g);
     const borde = new THREE.Mesh(meta ? mergeGeometries([a.r, a.r + BANDA].map((r) => new THREE.TorusGeometry(r, 0.24, 10, 72))) : new THREE.TorusGeometry(a.r, 0.34, 12, 72), new THREE.MeshBasicMaterial({ transparent: true, fog: false }));
     const uA = { uT: u.uT, uC: { value: new THREE.Color() }, uA: { value: 1 } };
-    const velo = new THREE.Mesh(new THREE.CircleGeometry(a.r, 48), new THREE.ShaderMaterial({ uniforms: uA, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    const velo = new THREE.Mesh(new THREE.CircleGeometry(a.r, 48), new THREE.ShaderMaterial({ uniforms: uA, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'varying vec2 vUv; uniform float uT, uA; uniform vec3 uC; void main(){ vec2 p = vUv * 2. - 1.; float r = length(p), a = atan(p.y, p.x); float o = .5 + .5 * sin(a * 6. - uT * 2.5 + r * 9.); gl_FragColor = vec4(uC, 1.) * (pow(r, 5.) * (.35 + .4 * o) + .02) * uA; }' }));
     borde.renderOrder = velo.renderOrder = 2; g.add(borde, velo);
     if (meta) {
-      const cuadros = new THREE.Mesh(new THREE.RingGeometry(a.r, a.r + BANDA, 96, 1), new THREE.ShaderMaterial({ uniforms: uA, transparent: true, side: THREE.DoubleSide,
+      const cuadros = new THREE.Mesh(new THREE.RingGeometry(a.r, a.r + BANDA, 96, 1), new THREE.ShaderMaterial({ uniforms: uA, transparent: true, side: THREE.DoubleSide, forceSinglePass: true,
         vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
         fragmentShader: `varying vec2 vP; uniform float uT, uA; void main(){ float x = (atan(vP.y, vP.x) / 6.2831853 + .5 + uT * .012) * 44., y = (length(vP) - ${a.r.toFixed(1)}) / ${(BANDA / 2).toFixed(2)}; float k = mod(floor(x) + floor(y), 2.); gl_FragColor = vec4(mix(vec3(.008, .008, .02), vec3(1.25), k), mix(.6, 1., uA)); }` }));
       cuadros.renderOrder = 2; g.add(cuadros);
     }
+    for (const m of g.children) m.matrixAutoUpdate = false; // no se mueven dentro del aro
     return { g, borde, velo, uA, brillo: meta ? 0.42 : 1 }; // con menos brillo se ven los cuadros
   });
   const AMBAR = col('#ffae2e').multiplyScalar(2.3), VERDE = col('#2cff86').multiplyScalar(2.2), TENUE = col('#ffffff').multiplyScalar(0.95);
@@ -247,9 +248,9 @@ export function crearEscena(mundo, lienzo, antes) {
     const paso = 170 / 2048 * 8; foco.set(Math.round(centro.x / paso) * paso, Math.round(centro.y / paso) * paso, Math.round(centro.z / paso) * paso);
     sol.target.position.copy(foco); sol.position.copy(foco).addScaledVector(dirSol, 210);
     for (let i = chispas.length - 1; i >= 0; i--) { const c = chispas[i]; c.t -= dt * 1.6 * c.m; c.p.addScaledVector(c.v, dt); c.v.multiplyScalar(Math.exp(-dt * 2)); if (c.t <= 0) chispas.splice(i, 1); }
-    chispas.forEach((c, i) => { cp.set([c.p.x, c.p.y, c.p.z], i * 3); cc.set([c.k.r, c.k.g, c.k.b, c.t], i * 4); }); gC.setDrawRange(0, chispas.length); gC.attributes.position.needsUpdate = gC.attributes.aC.needsUpdate = true;
+    chispas.forEach((c, i) => { cp.set([c.p.x, c.p.y, c.p.z], i * 3); cc.set([c.k.r, c.k.g, c.k.b, c.t], i * 4); }); gC.setDrawRange(0, chispas.length); if (chispas.length) gC.attributes.position.needsUpdate = gC.attributes.aC.needsUpdate = true;
     if (tOnda < 1) { tOnda = Math.min(1, tOnda + dt * 2.2); onda.visible = tOnda < 1; onda.scale.setScalar(0.6 + tOnda * 6); onda.material.opacity = (1 - tOnda) ** 2; }
-    cam.updateMatrixWorld(); vis.calcular(cam);
+    cam.updateMatrixWorld(); vis.calcular(cam); vis.sombrear(sol); mC.visible = chispas.length > 0;
     render.info.reset(); efectos.dibujar(dt, { dirSol, colSol: u.uSol.value, t, ...o });
     // Si no llega a unos 42 cuadros por segundo, baja un nivel; en el último, la resolución
     if (auto && o.medir) {
@@ -261,7 +262,7 @@ export function crearEscena(mundo, lienzo, antes) {
   // Libera la memoria de la placa de video
   function soltar() {
     removeEventListener('resize', ajustar); efectos.soltar(); sol.shadow.map?.dispose();
-    esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); o.skeleton?.dispose(); });
   }
-  return { soltar, esc, cam, render, barreras, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
+  return { soltar, esc, cam, render, barreras, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

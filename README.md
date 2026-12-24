@@ -53,7 +53,7 @@ Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio
 
 ## How it works
 
-- `juego/` is the whole game: plain JavaScript modules and [Three.js](https://threejs.org), with no build step.
+- `juego/` is the whole game: plain JavaScript modules and [Three.js](https://threejs.org), with no build step. The browser gets a trimmed copy of Three.js: run `npm run preparar` after using a new part of it or adding a module (`npm test` tells you if you forgot).
 - `servidor/worker.js` is the online part: a Cloudflare Worker with one Durable Object for rooms and the leaderboard.
 - The server creates each daily map from a random seed when the day starts, so nobody can see or practice it earlier.
 - Names are unique. A name stays reserved for the player who uses it, until they change it or spend two months away.

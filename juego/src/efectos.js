@@ -71,6 +71,12 @@ export function crearEfectos(render, esc, cam) {
       corte = true;
     },
     nivel(o) { base.samples = o.msaa; base.dispose(); mFinal.defines.MUESTRAS = o.blur; mFinal.needsUpdate = true; conRayos = o.rayos; hayRayos = true; render.setRenderTarget(rayos); render.clear(); render.setRenderTarget(null); corte = true; },
+    // Pide todos los programas de la placa juntos, así los arma en paralelo. Si no, el primer cuadro los espera de a uno
+    async preparar() {
+      const listos = [], pedir = (e, c, dest) => { render.setRenderTarget(dest); listos.push(render.compileAsync(e, c)); };
+      pedir(esc, cam, base); for (const [m, dest] of [[mClaro, claro], [mBlur, claro], [mRayos, rayos], [mFinal, null]]) { plano.material = m; pedir(escP, camP, dest); } render.setRenderTarget(null);
+      await Promise.race([Promise.all(listos), new Promise((ok) => setTimeout(ok, 5000))]);
+    },
     // Después de un salto de cámara no hay que desenfocar
     cortar() { corte = true; },
     soltar() { for (const x of [base, base.depthTexture, claro, rayos, ...niveles.flatMap((n) => [n.a, n.b]), plano.geometry, mClaro, mBlur, mRayos, mFinal]) x.dispose(); },

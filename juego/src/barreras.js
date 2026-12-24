@@ -10,6 +10,7 @@ export function crearBarreras(esc, mundo) {
   const brillo = (o) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, ...o });
   const centro = varias(tubo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), MAX), halo = varias(tubo.clone(), brillo({ color: col('#ff0a28', 1.25), opacity: 0.5, blending: THREE.NormalBlending }), MAX, 3);
   const punta = varias(new THREE.OctahedronGeometry(0.62), new THREE.MeshLambertMaterial({ color: '#2b2f45', emissive: '#ff2a3a', emissiveIntensity: 0.5 }), MAX * 2);
+  const subir = (m, n) => { m.count = n; m.visible = n > 0; if (n) for (const a of [m.instanceMatrix, m.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }; // solo las que se usan
   const VIVO = col('#ff2a3c', 3.6), AVISO = col('#ff5a4a', 0.9);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), p = new THREE.Vector3(), s = new THREE.Vector3(), quieta = new THREE.Quaternion();
 
@@ -40,11 +41,11 @@ export function crearBarreras(esc, mundo) {
           for (const [x, y] of [[x0, y0], [x1, y1]]) punta.setMatrixAt(k++, m.compose(p.set(x, y, 0), quieta, s.set(1, 1, 1)).premultiply(planos[i]));
         }
       });
-      centro.count = halo.count = n; punta.count = k; centro.instanceMatrix.needsUpdate = halo.instanceMatrix.needsUpdate = punta.instanceMatrix.needsUpdate = true; if (centro.instanceColor) centro.instanceColor.needsUpdate = true;
+      subir(centro, n); subir(halo, n); subir(punta, k);
       for (const o of bolas) if (o.t < 1) { o.t = Math.min(1, o.t + dt * 2.4); o.b.visible = o.t < 1; o.b.scale.setScalar(0.8 + 3.6 * (1 - (1 - o.t) ** 3)); o.b.material.opacity = (1 - o.t) ** 1.5 * 0.9; }
       let j = 0;
       for (const o of trozos) { o.k -= dt * 0.8; if (o.k <= 0) continue; o.v.y -= 24 * dt; o.p.addScaledVector(o.v, dt); o.e.x += dt * 7; o.e.y += dt * 5; restos.setMatrixAt(j, m.compose(o.p, q.setFromEuler(o.e), s.setScalar(Math.min(1, o.k * 2.5)))); restos.setColorAt(j, o.c); j++; }
-      restos.count = j; restos.instanceMatrix.needsUpdate = true; if (j) restos.instanceColor.needsUpdate = true;
+      subir(restos, j);
     },
   };
 }

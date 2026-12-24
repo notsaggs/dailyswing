@@ -3,6 +3,8 @@
 // Las sombras van aparte, en la capa 1, porque algo tapado igual puede dar sombra sobre algo visible.
 import * as THREE from 'three';
 
+// Un solo material para dar sombra: si cambiara entre mallas sueltas y repetidas, three.js volvería a elegir su programa en cada cuadro
+const matSombra = new THREE.MeshDepthMaterial(), SOLTURA = 12; // metros que puede moverse la luz sin volver a elegir qué da sombra
 const TAPAN = 24; // cuántas casas, las que más ocupan en pantalla, se usan para tapar
 export const PARTES_CASA = 7; // cuatro paredes, techo, base y cuerpo
 
@@ -38,9 +40,26 @@ export function crearVisibles(esc, casas) {
       cs.forEach((o, i) => { o.m.toArray(m, i * 16); if (c) col.set(o.c || '#ffffff').toArray(c, i * 3); if (x) for (const n in x) x[n].set(extra[n].datos.subarray(o.i * extra[n].k, (o.i + 1) * extra[n].k), i * extra[n].k); g.caja.union(caja.copy(geo.boundingBox).applyMatrix4(o.m).expandByScalar(aire)); });
       g.partes.push({ l, m, c, x, n: cs.length });
     }
-    if (proyecta) { // en manzanas quietas: el sol recorta las que no le tocan
-      const manzanas = new Map(); for (const c of cosas) { const k = Math.floor(c.m.elements[12] / 110) + ',' + Math.floor(c.m.elements[14] / 110); if (!manzanas.has(k)) manzanas.set(k, []); manzanas.get(k).push(c); }
-      for (const cs of manzanas.values()) { const s = new THREE.InstancedMesh(lejana || geo, mat, cs.length); cs.forEach((c, i) => s.setMatrixAt(i, c.m)); s.computeBoundingSphere(); s.castShadow = true; s.layers.set(1); sombras.add(s); }
+    if (proyecta) {
+      const g = lejana || geo, s = new THREE.InstancedMesh(g, mat, cosas.length), m = new Float32Array(cosas.length * 16), e = new Float32Array(cosas.length * 4), b = new THREE.Sphere(); if (!g.boundingSphere) g.computeBoundingSphere();
+      cosas.forEach((c, i) => { c.m.toArray(m, i * 16); b.copy(g.boundingSphere).applyMatrix4(c.m); e.set([b.center.x, b.center.y, b.center.z, b.radius], i * 4); });
+      s.customDepthMaterial = matSombra; s.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.frustumCulled = false; s.castShadow = true; s.layers.set(1); s.count = 0; s.visible = false; sombras.add(s); proyectan.push({ s, m, e });
+    }
+  }
+  // Elige lo que cae dentro de la luz, con un margen, y no vuelve a hacerlo hasta que la luz se corre más que ese margen
+  const proyectan = [], centro = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(); let elegidas = false;
+  function sombrear(luz) {
+    if (!sombras.visible) { elegidas = false; return; } const foco = luz.target.position; if (elegidas && foco.distanceTo(centro) < SOLTURA) return; elegidas = true; centro.copy(foco);
+    const c = luz.shadow.camera, p = luz.position; lz.copy(p).sub(foco).normalize(); lx.set(0, 1, 0).cross(lz).normalize(); ly.crossVectors(lz, lx);
+    const px = p.dot(lx), py = p.dot(ly), pz = p.dot(lz);
+    for (const { s, m, e } of proyectan) {
+      let n = 0; const a = s.instanceMatrix.array;
+      for (let i = 0, k = 0; k < e.length; i++, k += 4) {
+        const x = e[k], y = e[k + 1], z = e[k + 2], r = e[k + 3] + SOLTURA + 1, u = x * lx.x + y * lx.y + z * lx.z - px, v = x * ly.x + y * ly.y + z * ly.z - py, w = pz - (x * lz.x + y * lz.y + z * lz.z);
+        if (u < c.left - r || u > c.right + r || v < c.bottom - r || v > c.top + r || w < c.near - r || w > c.far + r) continue;
+        const d = n * 16, o = i * 16; for (let j = 0; j < 16; j++) a[d + j] = m[o + j]; n++;
+      }
+      s.count = n; s.visible = n > 0; if (n) { s.instanceMatrix.clearUpdateRanges(); s.instanceMatrix.addUpdateRange(0, n * 16); s.instanceMatrix.needsUpdate = true; }
     }
   }
 
@@ -63,8 +82,18 @@ export function crearVisibles(esc, casas) {
     d = z - cz; if (d > 1e-6 || d < -1e-6) { p = (a[2] - cz) / d; q = (a[5] - cz) / d; if (p > q) { const s = p; p = q; q = s; } if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return false; } else if (cz < a[2] || cz > a[5]) return false;
     return true;
   };
-  // Una caja convexa tapa a otra si tapa sus ocho puntas
-  const tapa = (a, b) => { const m = b.min, M = b.max; return cruza(a, m.x, M.y, m.z) && cruza(a, M.x, M.y, M.z) && cruza(a, m.x, M.y, M.z) && cruza(a, M.x, M.y, m.z) && cruza(a, m.x, m.y, m.z) && cruza(a, M.x, m.y, M.z) && cruza(a, m.x, m.y, M.z) && cruza(a, M.x, m.y, m.z); };
+  // Una caja convexa tapa a otra si tapa sus ocho puntas: es lo mismo que llamar a cruza con cada una, pero con solo dos cuentas por eje.
+  // En cada eje, el tramo empieza a atravesar en p y termina en q; tiene que haber empezado en los tres antes de terminar en ninguno
+  const PQ = new Float64Array(6);
+  const eje = (n, desde, a0, a1, m, M) => { // guarda el peor comienzo y el peor final entre las dos puntas
+    let P = 0, Q = 0.999;
+    for (let k = 0; k < 2; k++) {
+      const d = (k ? M : m) - desde; if (d <= 1e-6 && d >= -1e-6) { if (desde < a0 || desde > a1) return false; continue; }
+      let p = (a0 - desde) / d, q = (a1 - desde) / d; if (p > q) { const s = p; p = q; q = s; } if (p > 0.999 || q < 0 || p > q) return false; if (p > P) P = p; if (q < Q) Q = q;
+    }
+    PQ[n] = P; PQ[n + 1] = Q; return true;
+  };
+  const tapa = (a, b) => { const m = b.min, M = b.max; return eje(0, cx, a[0], a[3], m.x, M.x) && eje(2, cy, a[1], a[4], m.y, M.y) && eje(4, cz, a[2], a[5], m.z, M.z) && PQ[0] <= PQ[3] && PQ[0] <= PQ[5] && PQ[2] <= PQ[1] && PQ[2] <= PQ[5] && PQ[4] <= PQ[1] && PQ[4] <= PQ[3]; };
   // q recuerda qué casa lo tapaba en el cuadro anterior: casi siempre sigue siendo la misma
   const tapado = (q, propia) => {
     const b = q.caja; if (propia && tapa(propia, b)) return true; if (q.tapa?.sirve && tapa(q.tapa.a, b)) return true;
@@ -113,5 +142,5 @@ export function crearVisibles(esc, casas) {
       m.count = n + p.n;
     }
   }
-  return { sumar, calcular, nivel(n, limite) { nivel = n; uLim.value = limite; sombras.visible = n > 0; puestos?.fill(255); }, cuenta: () => [estados.filter((x) => x).length, estados.length] };
+  return { sombras, sumar, calcular, sombrear, nivel(n, limite) { nivel = n; uLim.value = limite; sombras.visible = n > 0; elegidas = false; puestos?.fill(255); }, cuenta: () => [estados.filter((x) => x).length, estados.length] };
 }
