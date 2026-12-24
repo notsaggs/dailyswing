@@ -7,6 +7,7 @@ import { crearNubes, RUIDO } from './nubes.js';
 import { crearVisibles, PARTES_CASA } from './visible.js';
 import { ESTILOS, crearPlanta } from './estilos.js';
 import { crearBarreras } from './barreras.js';
+import { crearAutomatico } from './calidad.js';
 import { T } from './idioma.js';
 
 // antes: la escena anterior, ya soltada, cuando se cambia de mapa sin recargar la página
@@ -221,24 +222,27 @@ export function crearEscena(mundo, lienzo, antes) {
     { nombre: 'medium|medio', escala: 0.85, tope: 1, sombra: 1024, msaa: 2, blur: 8, rayos: true, mar: 160, marSimple: false, cumulos: 0.5, lejos: 280, petalos: 400 },
     { nombre: 'high|alto', escala: 1, tope: 1.5, sombra: 2048, msaa: 4, blur: 12, rayos: true, mar: 260, marSimple: false, cumulos: 1, lejos: 440, petalos: NP },
   ];
-  const efectos = crearEfectos(render, esc, cam); let calidad = 1, lentos = 0, medidos = -90, nivel = 2, auto = true;
+  const efectos = crearEfectos(render, esc, cam); let calidad = 1, nivel = 2, auto = true;
   const ajustar = () => {
     const o = NIVELES[nivel]; render.setPixelRatio(Math.min(devicePixelRatio, o.tope) * o.escala * calidad); render.setSize(innerWidth, innerHeight, false); const t = render.getDrawingBufferSize(new THREE.Vector2()); efectos.tam(t.x, t.y);
     cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
   };
   function aplicar(n) {
-    nivel = n; const o = NIVELES[n]; calidad = 1; medidos = -90; lentos = 0;
+    nivel = n; const o = NIVELES[n]; calidad = 1;
     sol.castShadow = o.sombra > 0; if (o.sombra && sol.shadow.mapSize.x !== o.sombra) { sol.shadow.mapSize.set(o.sombra, o.sombra); sol.shadow.map?.dispose(); sol.shadow.map = null; }
     gP.setDrawRange(0, o.petalos); vis.nivel(n, o.lejos); nubes.nivel(o); efectos.nivel(o); ajustar();
   }
-  // En automático se arranca según la placa de video y se baja si no llega
+  // En automático se arranca según la placa de video. Después baja o sube según cómo ande: calidad.js
+  const automatico = crearAutomatico({
+    leer() { try { return JSON.parse(localStorage.getItem('colgado:auto')); } catch { return null; } },
+    guardar(o) { try { if (o) localStorage.setItem('colgado:auto', JSON.stringify(o)); else localStorage.removeItem('colgado:auto'); } catch {} },
+  });
   function adivinar() {
-    try { const g = Number(localStorage.getItem('colgado:nivel') ?? NaN); if (g === 0 || g === 1 || g === 2) return g; } catch {}
     const gl = render.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'), placa = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     if (/swiftshader|llvmpipe|basic render|gma|hd graphics|mali-[4t]|adreno \(tm\) [345]|powervr/i.test(placa) || (navigator.hardwareConcurrency || 4) <= 2) return 0;
     return /intel|iris|mali|adreno|radeon\(tm\) graphics|vega/i.test(placa) ? 1 : 2;
   }
-  const graficos = (g) => { auto = g === 'auto'; aplicar(auto ? adivinar() : Number(g)); };
+  const graficos = (g) => { auto = g === 'auto'; aplicar(auto ? automatico.empezar(adivinar()) : Number(g)); };
   addEventListener('resize', ajustar); ajustar();
 
   const foco = v3(0, 0, 0);
@@ -252,11 +256,7 @@ export function crearEscena(mundo, lienzo, antes) {
     if (tOnda < 1) { tOnda = Math.min(1, tOnda + dt * 2.2); onda.visible = tOnda < 1; onda.scale.setScalar(0.6 + tOnda * 6); onda.material.opacity = (1 - tOnda) ** 2; }
     cam.updateMatrixWorld(); vis.calcular(cam); vis.sombrear(sol); mC.visible = chispas.length > 0;
     render.info.reset(); efectos.dibujar(dt, { dirSol, colSol: u.uSol.value, t, ...o });
-    // Si no llega a unos 42 cuadros por segundo, baja un nivel; en el último, la resolución
-    if (auto && o.medir) {
-      medidos++; if (medidos > 0 && dt > 0.024) lentos++;
-      if (medidos >= 90) { if (lentos > 55) { if (nivel > 0) { aplicar(nivel - 1); try { localStorage.setItem('colgado:nivel', nivel); } catch {} } else if (calidad > 0.7) { calidad *= 0.85; ajustar(); } } medidos = lentos = 0; }
-    }
+    if (auto && o.medir) { const n = automatico.medir(dt, o.tranquilo); if (n === 'resolucion') { if (calidad > 0.7) { calidad *= 0.85; ajustar(); } } else if (n !== null) aplicar(n); }
   }
   const info = () => `${T('graphics|gráficos')} ${T(NIVELES[nivel].nombre)}, ${render.domElement.width}×${render.domElement.height}`;
   // Libera la memoria de la placa de video

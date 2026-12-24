@@ -373,8 +373,9 @@ try { sens = Number(localStorage.getItem('colgado:sens')) || 1; } catch {}
 $('sens').value = sens;
 $('efectos').checked = conEfectos;
 let pideGraficos = 'auto'; try { pideGraficos = localStorage.getItem('colgado:graficos') || 'auto'; } catch {}
+try { localStorage.removeItem('colgado:nivel'); } catch {} // antes, una bajada quedaba guardada para siempre
 $('graficos').value = pideGraficos; vista.graficos(pideGraficos);
-$('graficos').onchange = () => { const g = $('graficos').value; vista.graficos(g); vista.cortar(); try { localStorage.setItem('colgado:graficos', g); } catch {} };
+$('graficos').onchange = () => { const g = pideGraficos = $('graficos').value; try { localStorage.removeItem('colgado:auto'); } catch {} vista.graficos(g); vista.cortar(); try { localStorage.setItem('colgado:graficos', g); } catch {} };
 $('efectos').onchange = () => { conEfectos = $('efectos').checked; try { localStorage.setItem('colgado:efectos', conEfectos ? 'si' : 'no'); } catch {} };
 $('sens').oninput = () => { sens = Number($('sens').value); try { localStorage.setItem('colgado:sens', sens); } catch {} };
 $('volver').onclick = () => { if (e.empezo) volver = true; }; $('pausar').onclick = pausar;
@@ -571,7 +572,7 @@ function cuadro(ms) {
   vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), estado === 'pausa' ? 0 : dt, reloj);
   destello = Math.max(0, destello - dt * 3);
   const v = e.termino && !demo ? 0 : vel.length(), k = conEfectos && estado !== 'pausa' ? Math.max(0, Math.min(1, (v - 16) / 36)) : 0;
-  vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && document.hasFocus() });
+  vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && document.hasFocus(), tranquilo: estado === 'menu' || estado === 'final' });
   if (verFps) contar(ms);
 }
 // El primer cuadro prepara la placa de video: se hace detrás de la pantalla de carga
