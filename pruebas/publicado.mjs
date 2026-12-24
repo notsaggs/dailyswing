@@ -2,7 +2,7 @@
 // así el servidor las repite enteras y al final las rechaza.
 // Uso: node pruebas/publicado.mjs https://direccion-del-juego
 import assert from 'node:assert/strict';
-import { mapaDelDia, claveEn, comienza } from '../juego/src/mapa.js';
+import { mapaDelDia, fechaDe, clavesDe } from '../juego/src/mapa.js';
 import { crearEstado, paso } from '../juego/src/sim.js';
 import { crearGrabadora, repetir, fino } from '../juego/src/repeticion.js';
 const base = process.argv[2].replace(/\/$/, ''), url = base.replace('http', 'ws') + '/api/vivo', { mapa, semilla } = await (await fetch(base + '/api/mapa')).json(), mundo = mapaDelDia(mapa, semilla);
@@ -12,7 +12,8 @@ while (!e.termino && e.tick < 120 * 200) {
   en.gancho = e.gancho ? !(e.tGancho > 0.5 && Math.atan2(e.vy, Math.hypot(e.vx, e.vz)) > 0.55 || e.tGancho > 3) : !e.apretado && (e.vy < -8 || e.piso);
   paso(mundo, e, en); if (e.empezo) g.anotar(en);
 }
-const futuro = claveEn(comienza(mapa) + 7 * 864e5 + 216e5); assert.equal((await (await fetch(base + '/api/mapa?k=' + futuro)).json()).mapa, mapa, 'un mapa futuro no se entrega');
+for (const k of clavesDe(mapa)) assert.equal((await (await fetch(base + '/api/mapa?k=' + k)).json()).mapa, k, 'los cuatro de hoy están abiertos');
+const futuro = fechaDe(Date.now() + 7 * 864e5); assert.equal((await (await fetch(base + '/api/mapa?k=' + futuro)).json()).mapa, mapa, 'un mapa futuro no se entrega');
 const datos = g.texto(); assert(repetir(mundo, datos), 'la carrera de prueba llega'); const conSobra = btoa(atob(datos) + '\x01'); assert.equal(repetir(mundo, conSobra), null);
 const sala = Math.random().toString(36).slice(2, 8), id = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const conectar = (nombre) => new Promise((ok, mal) => {

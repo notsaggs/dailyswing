@@ -1,6 +1,6 @@
 # Dailyswing
 
-Carreras diarias con gancho. Todos juegan los mismos mapas: cuatro por día (UTC), uno cada seis horas. La temática sale de la fecha; el recorrido, de una semilla al azar que el servidor inventa cuando el mapa abre (`/api/mapa`), así nadie puede verlo antes. El primero se llama como la fecha y los otros llevan su número (`2026-12-26-3`).
+Carreras diarias con gancho. Todos juegan los mismos mapas: cuatro por día, que abren juntos a las 00:00 UTC. La temática sale de la fecha; el recorrido, de una semilla al azar que el servidor inventa cuando empieza el día (`/api/mapa`), así nadie puede verlo antes. El primero se llama como la fecha y los otros llevan su número (`2026-12-26-3`).
 
 ## Jugar en tu computadora
 `node servidor.mjs` y abrir http://localhost:5180

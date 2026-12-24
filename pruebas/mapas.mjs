@@ -1,10 +1,9 @@
 // Comprueba los mapas que vienen: que todos se puedan terminar, que la misma fecha dé siempre los mismos y que no se repita el ambiente en el día.
 import assert from 'node:assert/strict';
-import { mapaDelDia, generar, correrBot, clavesDe, temaDe, partes, claveEn, comienza, CON_SEMILLA } from '../juego/src/mapa.js';
+import { mapaDelDia, generar, correrBot, clavesDe, temaDe, partes, comienza, CON_SEMILLA } from '../juego/src/mapa.js';
 
 for (const k of ['2026-12-23-1', '2026-12-23-5', '2026-02-30', '2026-12-23-22', 'noche-ab12', '']) assert.equal(partes(k), null, k);
-for (const [ms, k] of [[0, '2026-12-23'], [216e5 - 1, '2026-12-23'], [216e5, '2026-12-23-2'], [864e5 - 1, '2026-12-23-4'], [864e5, '2026-12-24']]) assert.equal(claveEn(Date.UTC(2026, 11, 23) + ms), k);
-assert.equal(comienza('2026-12-23-3'), Date.UTC(2026, 11, 23, 12)); assert.equal(temaDe('2026-12-23'), 'desierto', 'el primer mapa publicado no cambia');
+for (const k of clavesDe('2026-12-23')) assert.equal(comienza(k), Date.UTC(2026, 11, 23), 'los cuatro abren juntos'); assert.equal(temaDe('2026-12-23'), 'desierto', 'el primer mapa publicado no cambia');
 
 const DIAS = Number(process.argv[2]) || 15, DESDE = Number(process.argv[3]) || 0; // cuántos días y desde cuál
 const tiempos = [], intentos = [], costo = [];

@@ -1,19 +1,19 @@
 // Parte en línea del juego, para Cloudflare Workers. Un solo objeto guarda los rankings y pasa
 // las posiciones entre los jugadores de cada grupo. Los archivos de juego/ se sirven aparte y sin pasar por acá.
 import { DurableObject } from 'cloudflare:workers';
-import { mundoDe, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe, claveEn, CON_SEMILLA } from '../juego/src/mapa.js';
+import { mundoDe, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe, CON_SEMILLA, DIA } from '../juego/src/mapa.js';
 import { TEMAS } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
 import { sanear } from '../juego/src/aspecto.js';
 import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje, claveNombre, LARGO_NOMBRE } from '../juego/src/nombre.js';
 
-const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, DIA = 864e5, GUARDA_NOMBRE = 60 * DIA;
+const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, GUARDA_NOMBRE = 60 * DIA;
 const ROL_AVISO = '1585405309655056464'; // rol "Daily map" del Discord: solo lo tiene quien pidió el aviso
 
-// Qué mapa se juega y su semilla. Si se pide uno que todavía no abrió, o ninguno, contesta el actual
+// Qué mapa se juega y su semilla. Si se pide uno que todavía no abrió, o ninguno, contesta el primero de hoy
 const semillas = new Map(); // no cambian: con preguntarlas una vez alcanza
 async function mapa(k, env) {
-  const a = Date.now(); if (!partes(k || '') || env.PRUEBAS !== 'si' && (comienza(k) > a || numeroDia(k) < 1)) k = claveEn(a);
+  const a = Date.now(); if (!partes(k || '') || env.PRUEBAS !== 'si' && (comienza(k) > a || numeroDia(k) < 1)) k = fechaDe(a);
   let s = semillas.get(k); if (s === undefined) { s = await env.MUNDO.get(env.MUNDO.idFromName('mundo')).semilla(k); if (s === null) return new Response('Todavía no abrió', { status: 403 }); semillas.set(k, s); }
   return Response.json({ mapa: k, semilla: s, ahora: Date.now() }, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -33,9 +33,9 @@ export default {
     if (!env.DISCORD_WEBHOOK) return;
     const hoy = fechaDe(ev.scheduledTime), { top, total } = await env.MUNDO.get(env.MUNDO.idFromName('mundo')).podio(fechaDe(ev.scheduledTime - DIA));
     const limpio = (n) => n.replace(/[\\*_~`|>#@[\]()]/g, '\\$&'), lista = top.map(([n, tics, h], i) => `${['🥇', '🥈', '🥉'][i]} ${limpio(n)}: ${h} ${h === 1 ? 'map' : 'maps'}, ${(tics / 120).toFixed(2)} s`).join('\n');
-    const mapas = clavesDe(hoy).map((k, i) => `${i + 1}. ${TEMAS[temaDe(k)].nombre.split('|')[0]}, <t:${comienza(k) / 1000}:t>`).join('\n'); // Discord muestra la hora de cada uno
+    const mapas = clavesDe(hoy).map((k, i) => `${i + 1}. ${TEMAS[temaDe(k)].nombre.split('|')[0]}`).join('\n');
     const r = await fetch(env.DISCORD_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: `<@&${ROL_AVISO}>`, allowed_mentions: { roles: [ROL_AVISO] }, embeds: [{
-      color: 0xffcb1f, title: `Day ${numeroDia(hoy)}: four new maps`, url: 'https://dailyswing.lol', description: `A new map opens every six hours, and all of them count until <t:${Date.parse(hoy) / 1000 + 86400}:t>.\n\n${mapas}\n\n**[Play now](https://dailyswing.lol)**`,
+      color: 0xffcb1f, title: `Day ${numeroDia(hoy)}: four new maps`, url: 'https://dailyswing.lol', description: `You can play all of them until <t:${Date.parse(hoy) / 1000 + 86400}:t>.\n\n${mapas}\n\n**[Play now](https://dailyswing.lol)**`,
       fields: total ? [{ name: `Yesterday's podium (${total} ${total === 1 ? 'player' : 'players'})`, value: lista }] : [],
     }] }) });
     if (!r.ok) throw new Error('Discord respondió ' + r.status);

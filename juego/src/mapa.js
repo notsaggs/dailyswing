@@ -1,4 +1,4 @@
-// El mapa sale de la fecha (UTC): misma fecha, mismo mapa para todos. Hay cuatro por día, uno cada seis horas.
+// El mapa sale de la fecha (UTC): misma fecha, mismo mapa para todos. Hay cuatro por día y abren todos juntos.
 // El primero se llama como la fecha ("2026-12-23") y los otros llevan su número ("2026-12-23-2").
 import { DT, P, crearEstado, paso, tiempo } from './sim.js';
 import { sin, cos, atan2, hypot } from './mate.js';
@@ -6,21 +6,20 @@ import { TEMAS, NOMBRES } from './temas.js';
 
 const PRIMER_DIA = Date.UTC(2026, 11, 23), SAL = 's193'; // SAL: elegida para que el primer día siga empezando en el cañón
 
-export const MAPAS = 4, TURNO = 864e5 / MAPAS;
+export const MAPAS = 4, DIA = 864e5;
 // El reloj del servidor manda: el de la computadora puede estar mal
 let desfase = 0; export const ahora = () => Date.now() + desfase, ajustarReloj = (ms) => { desfase = ms - Date.now(); };
 export const fechaDe = (ms) => new Date(ms).toISOString().slice(0, 10), fechaHoy = () => fechaDe(ahora());
 export const claveDe = (dia, n) => (n > 1 ? `${dia}-${n}` : dia), clavesDe = (dia) => Array.from({ length: MAPAS }, (_, i) => claveDe(dia, i + 1));
-export const claveEn = (ms) => claveDe(fechaDe(ms), Math.floor(ms % 864e5 / TURNO) + 1), claveActual = () => claveEn(ahora());
 // Día y número de un mapa diario, o null si la clave es de un mapa al azar
 export function partes(clave) {
   const m = /^(\d{4}-\d{2}-\d{2})(?:-([2-4]))?$/.exec(clave), t = m && Date.parse(m[1] + 'T00:00:00Z');
   return m && !isNaN(t) && fechaDe(t) === m[1] ? { dia: m[1], n: Number(m[2] || 1) } : null;
 }
-// Desde este momento, el recorrido depende además de una semilla que el servidor inventa cuando el mapa abre.
+// Desde este momento, el recorrido depende además de una semilla que el servidor inventa cuando empieza el día.
 // Así nadie puede calcular antes un mapa, ni con este código. La temática sí se sabe por la fecha.
 export const CON_SEMILLA = Date.UTC(2026, 11, 24);
-export const comienza = (clave) => { const p = partes(clave); return Date.parse(p.dia + 'T00:00:00Z') + (p.n - 1) * TURNO; };
+export const comienza = (clave) => Date.parse(partes(clave).dia + 'T00:00:00Z');
 export const numeroDia = (f) => Math.round((Date.parse(f.slice(0, 10) + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
 
 export function azar(texto) {

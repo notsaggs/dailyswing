@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
-import { mapaDelDia, fechaHoy, numeroDia, foto, partes, comienza, claveActual, claveEn, clavesDe, ahora, ajustarReloj, TURNO, MAPAS, temaDe } from './mapa.js';
+import { mapaDelDia, fechaHoy, numeroDia, foto, partes, fechaDe, clavesDe, ahora, ajustarReloj, DIA, MAPAS, temaDe } from './mapa.js';
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
 import { crearPersonaje } from './personaje.js';
@@ -24,7 +24,7 @@ let conEfectos = !quieto;
 try { const g = localStorage.getItem('colgado:efectos'); if (g) conEfectos = g === 'si'; } catch {}
 if (/[?&]fps\b/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('fps'); history.replaceState(null, '', u); } // enlaces viejos
 const consulta = new URLSearchParams(location.search); let pedido = (consulta.get('mapa') || consulta.get('dia') || '').replace(/^(\d{4}-\d\d-\d\d)-1$/, '$1');
-// El servidor dice qué mapa toca y entrega su semilla, que no existe hasta que abre. Si se pide uno futuro, contesta el actual
+// El servidor dice qué mapa toca y entrega su semilla, que no existe hasta que abre. Si se pide uno futuro, contesta el primero de hoy
 const semillas = () => { try { return JSON.parse(localStorage.getItem('colgado:semillas')) || {}; } catch { return {}; } };
 async function pedirMapa(k) {
   for (let i = 0; i < 2; i++) try {
@@ -32,15 +32,15 @@ async function pedirMapa(k) {
     const o = await r.json(); ajustarReloj(o.ahora); try { localStorage.setItem('colgado:semillas', JSON.stringify(Object.fromEntries([...Object.entries(semillas()).filter(([x]) => x !== o.mapa), [o.mapa, o.semilla]].slice(-8)))); } catch {}
     return o;
   } catch {}
-  const mapa = k || claveActual(), semilla = semillas()[mapa]; return semilla === undefined ? null : { mapa, semilla }; // sin conexión, uno que ya se había cargado
+  const mapa = k || fechaHoy(), semilla = semillas()[mapa]; return semilla === undefined ? null : { mapa, semilla }; // sin conexión, uno que ya se había cargado
 }
 const PREFIJO = 'colgado:v6:', marcaDe = (k) => { try { return JSON.parse(localStorage.getItem(PREFIJO + k)); } catch { return null; } };
-// Al entrar se abre el primer mapa del día que falta completar; si ya están todos, el último que abrió
-const porJugar = () => clavesDe(fechaHoy()).find((k) => comienza(k) <= ahora() && !marcaDe(k)) ?? claveActual();
-const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), elegir = () => (partes(pedido) ? pedido : consulta.has('sala') ? '' : porJugar()); // un enlace de sala sin mapa es del actual
+// Al entrar se abre el primer mapa del día que falta completar; si ya están todos, el primero
+const porJugar = () => clavesDe(fechaHoy()).find((k) => !marcaDe(k)) ?? fechaHoy();
+const suelto = /^[\w-]{1,40}$/.test(pedido) && !partes(pedido), elegir = () => (partes(pedido) ? pedido : consulta.has('sala') ? '' : porJugar()); // un enlace de sala sin mapa es del primero
 let dado = suelto ? null : await pedirMapa(elegir());
 if (dado && elegir() && !pedido && dado.mapa !== elegir()) dado = await pedirMapa(elegir()) ?? dado; // el reloj de la computadora estaba mal
-const alEntrar = claveActual(), sinMapa = !suelto && !dado;
+const alEntrar = fechaHoy(), sinMapa = !suelto && !dado;
 if (dado && pedido && dado.mapa !== pedido) { pedido = ''; const u = new URL(location.href); u.searchParams.delete('dia'); u.searchParams.delete('mapa'); history.replaceState(null, '', u); }
 const fecha = suelto ? pedido : dado?.mapa ?? `${NOMBRES[Math.floor(Math.random() * NOMBRES.length)]}-${Math.random().toString(36).slice(2, 7)}`; // si no hay forma, uno de práctica
 const CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
@@ -82,27 +82,27 @@ $('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document
 $('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); 
 $('aros').innerHTML = mundo.aros.map(() => '<i></i>').join('');
 function pintarMenu() {
-  if (!pedido && !sinMapa && estado === 'menu' && claveEn(ahora() - 2000) !== alEntrar && porJugar() !== fecha && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // abrió otro mapa
-  const m = Math.ceil((TURNO - ahora() % TURNO) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
-  $('falta').textContent = !hoy ? '' : T(`. Next map in ${falta}|. Próximo mapa en ${falta}`);
+  if (!pedido && !sinMapa && estado === 'menu' && fechaDe(ahora() - 2000) !== alEntrar && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // empezó otro día
+  const m = Math.ceil((DIA - ahora() % DIA) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
+  $('falta').textContent = !hoy ? '' : T(`. New maps in ${falta}|. Mapas nuevos en ${falta}`);
   pintarTurnos(hoy);
   $('marca').textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
 }
-// Los cuatro mapas de hoy: tu tiempo en los que hiciste, y la hora local en la que abre cada uno de los que faltan
+// Los cuatro mapas de hoy, con tu tiempo en los que hiciste
 function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === porJugar() && !u.searchParams.has('sala')) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', k); location.href = u; }
 let turnosAntes = '';
 function pintarTurnos(hoy) {
   $('turnos').hidden = !hoy; if (!hoy) return;
   const l = clavesDe(del.dia).map((k, i) => {
-    const abre = comienza(k), cerrado = ahora() < abre, m = k === fecha ? marca : marcaDe(k), hora = new Date(abre).toLocaleTimeString(idioma, { hour: 'numeric', minute: '2-digit' });
-    return { k, n: i + 1, cerrado, aqui: k === fecha, hecho: !!m && !cerrado, dato: cerrado ? hora : m ? seg(m.tiempo) : k === claveActual() ? T('New|Nuevo') : T('Open|Abierto'), nombre: `${T('Map|Mapa')} ${i + 1}: ${cerrado ? `${T('opens at|abre a las')} ${hora}` : T(TEMAS[temaDe(k)].nombre) + (m ? `, ${seg(m.tiempo)} s` : '')}` };
+    const m = k === fecha ? marca : marcaDe(k);
+    return { k, n: i + 1, aqui: k === fecha, hecho: !!m, dato: m ? seg(m.tiempo) : T('New|Nuevo'), nombre: `${T('Map|Mapa')} ${i + 1}: ${T(TEMAS[temaDe(k)].nombre)}${m ? `, ${seg(m.tiempo)} s` : ''}` };
   });
   const ya = JSON.stringify(l); if (ya === turnosAntes) return; turnosAntes = ya; $('turnos').textContent = '';
   for (const o of l) {
     const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('span'); n.textContent = o.n; d.textContent = o.dato; b.append(n, d);
-    b.title = o.nombre; b.setAttribute('aria-label', o.nombre); b.disabled = o.cerrado; b.classList.toggle('hecho', o.hecho); if (o.aqui) b.setAttribute('aria-current', 'true'); else b.onclick = () => irAMapa(o.k); $('turnos').append(b);
+    b.title = o.nombre; b.setAttribute('aria-label', o.nombre); b.classList.toggle('hecho', o.hecho); if (o.aqui) b.setAttribute('aria-current', 'true'); else b.onclick = () => irAMapa(o.k); $('turnos').append(b);
   }
-  const falta = l.filter((o) => !o.cerrado && !o.hecho && !o.aqui)[0]; $('otro-turno').hidden = !falta; // en la llegada, el siguiente que te falta
+  const falta = l.find((o) => !o.hecho && !o.aqui); $('otro-turno').hidden = !falta; // en la llegada, el siguiente que te falta
   if (falta) { $('otro-turno').textContent = T(`Go to map ${falta.n}|Ir al mapa ${falta.n}`); $('otro-turno').onclick = () => irAMapa(falta.k); }
 }
 let tAviso;

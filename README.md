@@ -1,6 +1,6 @@
 # Dailyswing
 
-A daily grappling-hook race that runs in the browser. Everyone gets the same maps: four a day, one every six hours.
+A daily grappling-hook race that runs in the browser. Everyone gets the same maps: four new ones every day.
 
 **[Play at dailyswing.lol](https://dailyswing.lol)** or [join the Discord](https://discord.gg/9QepnaBfKx).
 
@@ -13,7 +13,7 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 ## Features
 
 - **Swing for speed.** A well-timed release gains more than holding forward or spamming the dash.
-- **Four new maps every day.** They open at 00:00, 06:00, 12:00 and 18:00 UTC, and you can play the earlier ones until the day ends. Nine themes: floating town, snowy village, red canyon, neon city, jungle ruins, white islands, autumn temples, lava peaks and candy land.
+- **Four new maps every day.** They open together at 00:00 UTC and you have the whole day to play them. Nine themes: floating town, snowy village, red canyon, neon city, jungle ruins, white islands, autumn temples, lava peaks and candy land.
 - **Live races.** See other players run the same map, or open a private room with friends. Chat with them and mute anyone; messages are not stored.
 - **Two leaderboards.** One per map and one for the whole day: most maps finished first, then the lowest total time. The server replays the inputs of every race before accepting its time.
 - **Spectate.** Watch whoever is racing now, or the replays of the map's top ten. An eye shows how many people are watching you.
@@ -51,7 +51,7 @@ Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio
 
 - `juego/` is the whole game: plain JavaScript modules and [Three.js](https://threejs.org), with no build step.
 - `servidor/worker.js` is the online part: a Cloudflare Worker with one Durable Object for rooms and the leaderboard.
-- The server creates each daily map from a random seed when it opens, so nobody can see or practice it earlier.
+- The server creates each daily map from a random seed when the day starts, so nobody can see or practice it earlier.
 - Names are unique. A name stays reserved for the player who uses it, until they change it or spend two months away.
 - The simulation runs at a fixed 120 Hz with its own math functions, so a race replays identically in every browser and on the server.
 

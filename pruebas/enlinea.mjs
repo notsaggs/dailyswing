@@ -70,7 +70,8 @@ a.manda({ t: 'carrera', mapa: otro, datos: segunda.datos }); p = await a.espera(
 b.manda({ t: 'ranking', mapa }); r = await b.espera('ranking'); assert.equal(r.puesto, 1); assert.deepEqual(r.dia, { top: [[ANA, lenta.tics + segunda.tics, 2], [BETO, rapida.tics, 1]], puesto: 2, tics: rapida.tics, hechos: 1, total: 2 });
 a.manda({ t: 'carrera', mapa: mapa + '-5', datos: segunda.datos }); p = await a.espera('rechazo'); assert.deepEqual([p.motivo, p.mapa], ['fecha', mapa + '-5']);
 await new Promise((ok) => setTimeout(ok, 3000));
-const roto = rapida.datos.slice(0, 400) + 'AAAA' + rapida.datos.slice(404);
+// Un cambio chico a veces igual llega a la meta, y ahí es una carrera válida: se busca uno que no llegue
+const roto = [4, 40, 200, 400, 800].map((n) => rapida.datos.slice(0, 400) + 'A'.repeat(n) + rapida.datos.slice(400 + n)).find((x) => !repetir(mundo, x)); assert(roto);
 for (const datos of [roto, 'basura!', '', 7, rapida.datos.slice(0, 1000)]) { c.manda({ t: 'carrera', mapa, datos }); assert.equal((await c.espera('rechazo')).motivo, 'datos'); await new Promise((ok) => setTimeout(ok, 1300)); }
 assert.equal(a.cola.filter((x) => x.t === 'm').length, 0, 'lo inválido no llega a los demás');
 // Nombres: uno por persona, aunque cambien mayúsculas, acentos o espacios. Quien lo pide segundo queda con un número o con el que ya tenía
