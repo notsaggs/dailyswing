@@ -7,7 +7,7 @@
   "repository": "github:notsaggs/dailyswing",
   "scripts": {
     "start": "node servidor.mjs",
-    "test": "node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/mapas.mjs 30"
+    "test": "node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/partida.mjs && node pruebas/mapas.mjs 30"
   },
   "devDependencies": {
     "wrangler": "^4.177.0"

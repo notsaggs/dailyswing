@@ -44,6 +44,9 @@ export function crearRed(mapa, recibir) {
       const u = cola.at(-1); if (!u || ms - u[0] >= 80) { const f = (v) => Math.round(v * 100) / 100, q = [Math.round(ms), f(e.x), f(e.y), f(e.z)]; if (e.gancho) q.push(f(e.gancho.x), f(e.gancho.y), f(e.gancho.z)); cola.push(q); }
       if (ms - tCola > 250 && cola.length) { tCola = ms; mandar({ t: 'm', e: 1, q: cola, ...(gesto ? { a: gesto } : {}) }); cola = []; salio = true; }
     },
+    // En pausa los demás te siguen viendo donde quedaste
+    pausa(e) { if (!lista) return; const f = (v) => Math.round(v * 100) / 100; cola = []; salio = true; mandar({ t: 'm', e: 2, q: [[0, f(e.x), f(e.y), f(e.z), ...(e.gancho ? [f(e.gancho.x), f(e.gancho.y), f(e.gancho.z)] : [])]] }); },
+    cambiarMapa(m) { mapa = m; cola = []; salio = false; saludar(); },
     quieto() { if (salio && lista) { salio = false; cola = []; mandar({ t: 'm', e: 0, q: [] }); } },
   };
 }

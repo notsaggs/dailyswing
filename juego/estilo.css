@@ -8,16 +8,16 @@
 html, body { height: 100%; overflow: hidden; background: #5db4e6; color: var(--blanco); font: 500 18px/1.4 Sofia, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 #lienzo { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 
-#menu, #pausa, #final, #vestuario { position: fixed; left: var(--margen); bottom: var(--margen); max-width: min(480px, calc(100vw - 2 * var(--margen))); display: none; }
+#menu, #pausa, #final, #vestuario, #partida { position: fixed; left: var(--margen); bottom: var(--margen); max-width: min(480px, calc(100vw - 2 * var(--margen))); display: none; }
 [data-estado=vestuario] #vestuario { display: flex; }
-[data-estado=menu] #menu, [data-estado=pausa] #pausa, [data-estado=final] #final { display: block; }
-[data-estado=menu]::before, [data-estado=vestuario]::before, [data-estado=pausa]::before, [data-estado=final]::before {
+[data-estado=menu] #menu, [data-estado=pausa] #pausa, [data-estado=final] #final, [data-estado=partida] #partida { display: block; }
+[data-estado=menu]::before, [data-estado=vestuario]::before, [data-estado=pausa]::before, [data-estado=final]::before, [data-estado=partida]::before {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1;
   background: linear-gradient(75deg, rgb(12 42 105 / .78), rgb(12 42 105 / .45) 38%, transparent 66%);
 }
-#menu, #pausa, #final, #vestuario, #arriba { z-index: 2; }
+#menu, #pausa, #final, #vestuario, #partida, #arriba { z-index: 2; }
 @media (max-aspect-ratio: 1/1) {
-  [data-estado=menu]::before, [data-estado=vestuario]::before, [data-estado=pausa]::before, [data-estado=final]::before { background: linear-gradient(0deg, rgb(12 42 105 / .9), rgb(12 42 105 / .74) 42%, transparent 72%); }
+  [data-estado=menu]::before, [data-estado=vestuario]::before, [data-estado=pausa]::before, [data-estado=final]::before, [data-estado=partida]::before { background: linear-gradient(0deg, rgb(12 42 105 / .9), rgb(12 42 105 / .74) 42%, transparent 72%); }
 }
 
 h1, h2 { font: 400 clamp(60px, 13vw, 136px)/.92 Chango, sans-serif; letter-spacing: -.02em; margin-left: -.04em; }
@@ -124,12 +124,13 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 #mal-nombre { margin: -8px 0 12px; color: var(--amarillo); font-weight: 650; } #mal-nombre:empty { display: none; }
 .enlaces { display: flex; flex-wrap: wrap; column-gap: 24px; } .enlaces .enlace { margin-top: 0; } [hidden] { display: none !important; }
 #puesto { font-size: 26px; font-weight: 800; color: var(--amarillo); margin-bottom: 4px; } #puesto:empty { display: none; }
-#ranking { position: fixed; right: var(--margen); bottom: var(--margen); z-index: 2; width: 310px; max-height: calc(100dvh - 2 * var(--margen)); overflow-y: auto; display: none; background: var(--esmalte); border: 2px solid #fff; outline: 4px solid var(--esmalte); border-radius: 5px; padding: 16px 18px; box-shadow: 0 8px 0 var(--esmalte-oscuro); }
+#ranking { position: fixed; right: var(--margen); bottom: var(--margen); z-index: 2; width: 310px; max-height: calc(100dvh - 2 * var(--margen)); flex-direction: column; align-items: stretch; display: none; background: var(--esmalte); border: 2px solid #fff; outline: 4px solid var(--esmalte); border-radius: 5px; padding: 16px 18px; box-shadow: 0 8px 0 var(--esmalte-oscuro); }
 #ranking h2 { font-size: 26px; margin: 0 0 10px; }
-#puestos { list-style: none; padding: 0; } #puestos li { display: grid; grid-template-columns: 34px 1fr auto; padding: 4px 8px; margin: 0 -8px; border-radius: 3px; font-weight: 650; font-variant-numeric: tabular-nums; } #puestos li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #puestos .yo { background: var(--amarillo); color: var(--tinta); }
+#ranking > * { flex: none; } #ranking > #puestos { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .5) transparent; } /* si no entra, se desliza solo la lista */
+#puestos { list-style: none; padding: 0; margin: 0 -8px; } #puestos li { display: grid; grid-template-columns: 34px 1fr auto; padding: 4px 8px; border-radius: 3px; font-weight: 650; font-variant-numeric: tabular-nums; } #puestos li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #puestos .yo { background: var(--amarillo); color: var(--tinta); }
 #sin-puestos:empty, #conectados:empty { display: none; } #conectados { margin-top: 10px; font-weight: 650; color: var(--amarillo); }
-@media (min-width: 1000px) and (min-height: 460px) { [data-estado=menu] #ranking, [data-estado=final] #ranking { display: block; } #ver-tabla, #cerrar-tabla { display: none; } }
-@media (max-width: 999.9px), (max-height: 459.9px) { [data-estado=menu].con-tabla #ranking { display: block; z-index: 4; inset: 16px; margin: auto; width: min(360px, calc(100vw - 40px)); height: fit-content; max-height: calc(100dvh - 40px); } }
+@media (min-width: 1000px) and (min-height: 460px) { [data-estado=menu] #ranking, [data-estado=final] #ranking { display: flex; max-height: calc(100dvh - var(--margen) - 88px); } #ver-tabla, #cerrar-tabla { display: none; } }
+@media (max-width: 999.9px), (max-height: 459.9px) { [data-estado=menu].con-tabla #ranking { display: flex; z-index: 4; inset: 16px; margin: auto; width: min(360px, calc(100vw - 40px)); height: fit-content; max-height: calc(100dvh - 40px); } }
 #nombres { position: fixed; inset: 0; pointer-events: none; overflow: hidden; display: none; } [data-estado=jugando] #nombres { display: block; }
 #nombres span { position: absolute; left: 0; top: 0; font: 750 19px/1.1 Sofia, sans-serif; white-space: nowrap; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; will-change: transform; } #nombres .fantasma { color: #a9d4ff; }
 #noticia { position: absolute; left: var(--margen); bottom: 26px; font-weight: 700; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; } .tactil #noticia { bottom: auto; top: 128px; }
@@ -167,7 +168,7 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 
 /* Chat */
 #chat { position: fixed; z-index: 2; left: var(--margen); bottom: 62px; width: min(340px, 32vw); display: none; pointer-events: none; }
-[data-estado=jugando] #chat, [data-estado=pausa] #chat, [data-estado=final] #chat, [data-estado=mirar] #chat, [data-estado=menu] #chat { display: block; }
+[data-estado=jugando] #chat, [data-estado=pausa] #chat, [data-estado=final] #chat, [data-estado=mirar] #chat, [data-estado=partida] #chat, [data-estado=menu] #chat { display: block; }
 #lineas { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; max-height: 210px; overflow: hidden; }
 #lineas p { flex: none; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; transition: opacity .4s; }
 #lineas b, #lineas button { font: 800 18px/1.25 Sofia, sans-serif; color: var(--amarillo); background: none; border: 0; padding: 0; -webkit-text-stroke: inherit; paint-order: inherit; }
@@ -177,12 +178,12 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 #ir-chat { margin-top: 0; padding: 10px 0; } #chat-pista { font-size: 16px; }
 [data-estado=jugando] #ir-chat, [data-estado=jugando] #chat-pista { display: none; }
 body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: auto; }
-[data-estado=final] #chat, [data-estado=menu] #chat { top: 20px; bottom: auto; }
+[data-estado=final] #chat, [data-estado=partida] #chat, [data-estado=menu] #chat { top: 20px; bottom: auto; }
 [data-estado=pausa] #chat { left: auto; right: var(--margen); bottom: 26px; }
 .tactil[data-estado=jugando] #chat { top: 156px; bottom: auto; width: min(320px, 70vw); }
 #b-chat { position: absolute; left: 86px; bottom: 98px; width: 64px !important; height: 64px !important; font-size: 15px !important; }
 @media (max-aspect-ratio: 1/1) {
-  [data-estado=final] #chat, [data-estado=pausa] #chat { top: 74px; bottom: auto; left: var(--margen); right: auto; width: calc(100vw - 2 * var(--margen)); }
+  [data-estado=final] #chat, [data-estado=partida] #chat, [data-estado=pausa] #chat { top: 74px; bottom: auto; left: var(--margen); right: auto; width: calc(100vw - 2 * var(--margen)); }
   [data-estado=mirar] #chat { bottom: 96px; width: calc(100vw - 2 * var(--margen)); }
 }
 @media (max-height: 520px) { #lineas { max-height: 72px; } }
@@ -215,3 +216,42 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: 
 @media (max-aspect-ratio: 1/1) { [data-estado=menu] #lineas { max-height: 68px; } }
 @media (max-aspect-ratio: 1/1) and (max-height: 760px) { #cartel .placa { display: none; } #cartel { margin: 12px 0; } #menu .bajada { font-size: 17px; line-height: 1.3; margin-bottom: 14px; } #menu #fila-nombre { margin-bottom: 12px; } #marca { margin-top: 12px; } #menu .enlaces .enlace { padding: 9px 0; } [data-estado=menu] #lineas { max-height: 23px; } }
 @media (max-aspect-ratio: 1/1) and (max-height: 660px) { [data-estado=menu] #lineas { display: none; } }
+/* La tabla al costado: con poco alto, filas más juntas; con poco ancho, el título le deja lugar */
+@media (min-width: 1000px) and (min-height: 460px) and (max-height: 800px) { #ranking { padding: 12px 18px; } #ranking h2 { font-size: 23px; margin-bottom: 8px; } #tablas { margin-bottom: 6px; } #tablas button { padding: 6px 6px 7px; font-size: 16px; } #puestos li { padding-block: 1px; font-size: 17px; line-height: 1.45; } #puestos + #sin-puestos { margin-top: 5px; font-size: 15px; line-height: 1.25; } #conectados { margin-top: 5px; } }
+@media (min-width: 1000px) and (min-height: 460px) and (max-height: 640px) { #puestos li { font-size: 16px; line-height: 1.3; } }
+@media (min-width: 1000px) and (min-height: 760.1px) { #menu h1 { font-size: min(100px, calc((100vw - 2 * var(--margen) - 345px) / 7.3)); } }
+
+/* Partidas entre amigos y lista de conectados */
+#sala { margin: 20px 0 6px; padding: 14px 18px 16px; background: var(--esmalte); border: 2px solid #fff; outline: 4px solid var(--esmalte); border-radius: 5px; box-shadow: 0 8px 0 var(--esmalte-oscuro); }
+#sala p { font-size: 16px; line-height: 1.3; } #sala #sala-gente { font-size: 18px; font-weight: 700; } #sala .boton { margin: 10px 0 14px; padding: 12px 24px 13px; font-size: 22px; }
+.boton:disabled { opacity: .55; cursor: default; transform: none; }
+.con-sala .teclas, .con-sala #marca { display: none; }
+#ronda { position: absolute; left: var(--margen); top: calc(62px + clamp(44px, 7vw, 68px)); font-weight: 700; font-variant-numeric: tabular-nums; -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; } #ronda.poco { color: var(--amarillo); font-size: 22px; }
+#partida { width: 480px; } #partida h2 { overflow-wrap: anywhere; } #partida-estado { font-size: 20px; margin-bottom: 14px; font-variant-numeric: tabular-nums; }
+.cuadro { display: flex; flex-direction: column; max-height: min(460px, calc(100dvh - 330px)); min-height: 96px; padding: 10px 18px 12px; background: var(--esmalte); border: 2px solid #fff; outline: 4px solid var(--esmalte); border-radius: 5px; box-shadow: 0 8px 0 var(--esmalte-oscuro); }
+#partida .boton { margin-top: 26px; } #partida .enlaces { margin-top: 14px; }
+.cabeza, .lista li { display: grid; grid-template-columns: 24px 1fr minmax(76px, auto) minmax(76px, auto); column-gap: 10px; font-variant-numeric: tabular-nums; } .cabeza { font-size: 15px; font-weight: 600; opacity: .85; flex: none; } .cabeza span:nth-child(n+3), .lista li span:nth-child(n+3) { text-align: right; }
+.lista { list-style: none; padding: 0; margin: 0 -8px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .5) transparent; } .lista li { padding: 4px 8px; border-radius: 3px; font-weight: 650; white-space: pre; } .lista li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; } .lista .yo { background: var(--amarillo); color: var(--tinta); } .lista .fuera { opacity: .55; }
+#jugadores { position: fixed; left: 50%; top: 50%; translate: -50% -50%; z-index: 5; display: flex; flex-direction: column; width: min(480px, calc(100vw - 40px)); max-height: calc(100dvh - 40px); padding: 14px 18px; background: var(--esmalte); border: 2px solid #fff; outline: 4px solid var(--esmalte); border-radius: 5px; box-shadow: 0 8px 0 var(--esmalte-oscuro); } #jugadores h2 { font-size: 26px; margin: 0 0 10px; }
+#jugadores .cabeza, #jugadores .lista li, #puestos.gente li { grid-template-columns: 1fr minmax(64px, auto) minmax(104px, auto); } #jugadores .lista li span:nth-child(2), #jugadores .cabeza span:nth-child(2), #puestos.gente li span:nth-child(n+2) { text-align: right; } #jugadores .lista li span:first-child, #puestos.gente li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#jugadores.en-partida .cabeza { display: none; } #jugadores.en-partida .lista li { grid-template-columns: 24px 1fr minmax(76px, auto) minmax(76px, auto); } #jugadores.en-partida .lista li span:nth-child(2) { text-align: left; }
+#puestos.gente li { column-gap: 8px; white-space: pre; } #puestos.gente li span:nth-child(2) { font-weight: 500; } .lista .mas, #puestos .mas { display: block; font-weight: 500; }
+.lista i, #puestos i { margin-left: 8px; padding: 1px 6px; font: 700 13px/1.2 Sofia, sans-serif; background: #fff; color: var(--esmalte); border-radius: 3px; }
+#nombres .afk::before { content: "AFK"; display: block; text-align: center; font-size: 15px; color: var(--amarillo); }
+[data-estado=pausa] #jugadores { left: auto; right: var(--margen); translate: 0 -50%; }
+@media (max-width: 999.9px) { [data-estado=pausa] #jugadores { left: 50%; right: auto; translate: -50% -50%; } }
+@media (max-height: 760px) and (min-aspect-ratio: 1/1) { #sala { margin: 14px 0 0; padding: 10px 16px 11px; } #sala .boton { margin: 7px 0 11px; padding: 9px 20px 10px; font-size: 20px; } #partida h2 { font-size: 42px; margin-bottom: 6px; } .cuadro { max-height: calc(100dvh - 270px); } #partida .boton { margin-top: 20px; padding: 13px 32px 14px; } #partida .enlaces { margin-top: 8px; } }
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada { display: none; } #sala .boton { margin: 5px 0 9px; } #sala p { font-size: 15px; } #sala #sala-gente { font-size: 16px; } #partida h2 { font-size: 28px; margin-bottom: 2px; } #partida-estado { font-size: 17px; margin-bottom: 10px; } .cuadro { max-height: calc(100dvh - 190px); padding-block: 6px; min-height: 74px; } .lista li { padding-block: 2px; font-size: 16px; } #ronda { top: 90px; } }
+@media (max-height: 459.9px) { [data-estado=menu].con-tabla #ranking { padding: 10px 18px 6px; } #ranking h2 { font-size: 20px; margin-bottom: 6px; } #tablas { margin-bottom: 4px; } #tablas button { padding: 5px 6px 6px; font-size: 16px; } #puestos li { padding-block: 1px; font-size: 16px; line-height: 1.35; } #puestos + #sin-puestos:not(:empty), #conectados { display: none; } #puestos:empty + #sin-puestos { display: block !important; } #cerrar-tabla { margin-top: 0; padding: 8px 0; } }
+#sigue { margin: -4px 0 10px; font-weight: 700; color: var(--amarillo); }
+@media (max-aspect-ratio: 1/1) { #pausa { max-height: calc(100dvh - var(--margen) - 100px); } }
+/* En pantallas chicas la sala ocupa el lugar del texto del mapa */
+@media (max-aspect-ratio: 1/1) { .cuadro { max-height: min(460px, calc(100dvh - 390px)); } }
+@media (max-aspect-ratio: 1/1) and (max-height: 860px) { .con-sala #menu .bajada, .con-sala #otro-mapa { display: none; } }
+@media (min-aspect-ratio: 1/1) { [data-estado=partida] #chat { left: auto; right: var(--margen); } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) {
+  .con-sala #cartel, .con-sala #otro-mapa { display: none; } #sala { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 16px; margin: 12px 0 4px; padding: 7px 14px; } #sala .boton { grid-area: 1 / 1 / 3 / 2; margin: 0 0 4px; padding: 10px 14px 11px; font-size: 18px; white-space: nowrap; } #sala p { font-size: 14px; line-height: 1.2; } #sala #sala-gente { font-size: 15px; }
+  #partida { bottom: 14px; } #partida-estado { margin-bottom: 8px; } .cuadro { max-height: calc(100dvh - 206px); } #partida .boton { margin-top: 16px; padding: 9px 24px 10px; font-size: 20px; } #partida .enlaces { margin-top: 4px; }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 740px) { #sala p:last-child { display: none; } #sala .boton { margin-bottom: 4px; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { .con-sala #menu h1 { font-size: 38px; margin-bottom: 10px; } }

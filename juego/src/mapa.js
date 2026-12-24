@@ -217,8 +217,9 @@ export const foto = (e) => [e.x, e.y, e.z, e.gancho ? [e.gancho.x, e.gancho.y, e
 export const mundoDe = (clave, semilla) => generar(`${clave}${semilla ? '~' + semilla : ''}/0`);
 // clave: la de un mapa diario o cualquier texto. Los diarios tienen un solo recorrido, el que conoce el servidor:
 // si el bot no llega, prueba con más jugadas en vez de cambiarlo
-export function mapaDelDia(clave, semilla = '') {
-  const diario = !!partes(clave);
+// Los de las partidas entre amigos (fijo) también
+export function mapaDelDia(clave, semilla = '', fijo = false) {
+  const diario = fijo || !!partes(clave);
   for (let i = 0; i < (diario ? 5 : 60); i++) {
     const mundo = diario ? mundoDe(clave, semilla) : generar(`${clave}/${i}`), bot = correrBot(mundo, diario ? 3 * (i + 1) ** 2 : 3);
     if (bot.termino) return { ...mundo, fecha: clave, intento: i, bot };

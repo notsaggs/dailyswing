@@ -20,15 +20,16 @@ export function crearRivales(esc, cam, caja) {
     sale(n) { const j = gente.get(n); if (j) { soltar(j); gente.delete(n); } },
     vaciar() { gente.forEach(soltar); gente.clear(); },
     mover(n, activo, q, a = 0) {
-      const j = gente.get(n); if (!j) return; if (!activo) { j.b = []; j.gestos = []; j.gesto = j.avisado = 0; return; }
+      const j = gente.get(n); if (!j) return; if (activo !== 1) { j.afk = activo === 2 ? q[0] : null; j.b = []; j.gestos = []; j.gesto = j.avisado = 0; return; }
       if (a !== j.avisado && q.length) { j.avisado = a; j.gestos.push([q[0][0], a]); } // empieza cuando se muestre esa posición
       for (const m of q) if (!j.b.length || m[0] > j.b.at(-1)[0]) j.b.push(m); else if (m[0] < j.b.at(-1)[0] - 2000) j.b = [m];
-      if (j.b.length > 40) j.b.splice(0, j.b.length - 40); j.quieto = 0;
+      if (j.b.length > 40) j.b.splice(0, j.b.length - 40); j.quieto = 0; if (j.b.length > 3) j.afk = null; // hasta poder seguirlo, queda donde estaba
     },
     // Primero se calcula dónde está cada uno; se dibuja después de mover la cámara
     calcular(dt, visibles) {
       for (const r of rotulos.values()) r.usado = false;
       for (const j of gente.values()) {
+        if (j.afk) { const q = j.afk; j.hay = visibles; j.p.set(q[1], q[2], q[3]); j.v.set(0, 0, 0); j.g = q.length > 4 ? j.h.set(q[4], q[5], q[6]) : null; continue; } // en pausa: quieto donde quedó
         j.quieto += dt; const b = j.b; j.hay = visibles && b.length >= 4 && j.quieto <= 3; if (!j.hay) continue;
         const meta = b.at(-1)[0] - RETRASO + j.quieto * 1000; j.t += dt * 1000; if (Math.abs(meta - j.t) > 900) j.t = meta; else j.t += (meta - j.t) * Math.min(1, dt * 1.5);
         while (j.gestos.length && (j.t >= j.gestos[0][0] || j.gestos[0][0] > b.at(-1)[0])) j.gesto = j.gestos.shift()[1];
@@ -47,7 +48,7 @@ export function crearRivales(esc, cam, caja) {
         if (!j.f) { j.f = libres.pop() || crearPersonaje(esc); j.f.vestir(j.aspecto); j.f.reset(j.p); }
         j.f.ver(j.d > 4.5); j.f.poner(j.p, j.v, j.g, !j.g && Math.abs(j.v.y) < 0.4, dt, t, { cam: cam.position, gesto: j.gesto });
       });
-      for (const j of gente.values()) if (j.hay) rotular(j.n, j.nombre, j.p);
+      for (const j of gente.values()) if (j.hay) rotular(j.n, j.nombre, j.p, j.afk ? 'afk' : '');
     },
     terminar() { for (const [k, r] of rotulos) if (!r.usado) { r.el.remove(); rotulos.delete(k); } },
   };

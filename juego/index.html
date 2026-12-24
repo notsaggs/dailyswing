@@ -28,6 +28,7 @@
 <div id="hud" aria-hidden="true">
   <div id="reloj">0.00</div>
   <div id="aros"></div>
+  <div id="ronda"></div>
   <div id="aviso"></div>
   <div id="mira"></div>
   <div id="flecha"><svg viewBox="0 0 40 40"><path d="M20 4 36 32 20 25 4 32Z"/></svg></div>
@@ -57,13 +58,14 @@
   <p class="teclas"><b>W</b> <span data-es="avanzar">move</span><b data-es="Clic">Click</b> <span data-es="colgarte">swing</span><b data-es="Espacio">Space</b> <span data-es="salto doble">double jump</span><b>Shift</b> dash</p>
   <label id="fila-nombre"><span data-es="Tu nombre">Your name</span> <input id="nombre" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><p id="mal-nombre" role="alert"></p>
   <div class="fila"><button id="jugar" class="boton" data-es="Jugar">Play</button><button id="ir-vestuario" class="boton segundo" data-es="Vestuario">Locker</button><button id="ir-mirar" class="boton segundo" data-es="Mirar">Watch</button></div>
+  <div id="sala" hidden><p id="sala-gente"></p><button id="empezar-partida" class="boton segundo" data-es="Partida de 10 rondas">Start 10 rounds</button><p data-es="10 mapas al azar, hasta 90 s cada uno. Gana quien suma menos tiempo.">10 random maps, up to 90 s each. Lowest total time wins.</p></div>
   <p id="marca"></p>
-  <p class="enlaces"><button id="invitar" class="enlace">Invite friends</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver a los mapas de hoy">Back to today's maps</button></p>
+  <p class="enlaces"><button id="invitar" class="enlace">Play with friends</button><button id="salir-sala" class="enlace" hidden data-es="Salir de la sala">Leave room</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver a los mapas de hoy">Back to today's maps</button></p>
 </main>
 
 <aside id="ranking" aria-label="Leaderboard" data-es-label="Ranking">
   <h2 data-es="Ranking de hoy">Today's best</h2>
-  <div id="tablas" role="group" aria-label="Leaderboard" data-es-label="Ranking"><button id="tabla-mapa"></button><button id="tabla-dia" data-es="Global">Overall</button></div>
+  <div id="tablas" role="group" aria-label="Leaderboard" data-es-label="Ranking"><button id="tabla-mapa"></button><button id="tabla-dia" data-es="Global">Overall</button><button id="tabla-gente" data-es="En línea">Online</button></div>
   <ol id="puestos"></ol>
   <p id="sin-puestos"></p>
   <p id="conectados"></p>
@@ -86,6 +88,7 @@
 
 <section id="pausa" aria-label="Paused" data-es-label="En pausa">
   <h2 data-es="En pausa">Paused</h2>
+  <p id="sigue" data-es="La ronda sigue corriendo." hidden>The round keeps going.</p>
   <dl id="controles">
     <dt>W</dt><dd data-es="Avanzar y tomar impulso">Move and build speed</dd>
     <dt data-es="Clic">Click</dt><dd data-es="Mantener para colgarte. Suelta cuando el aro esté verde">Hold to swing. Let go when the ring turns green</dd>
@@ -96,6 +99,7 @@
     <dt>S</dt><dd data-es="Frenar">Brake</dd>
     <dt data-es="1 a 4, o E">1 to 4, or E</dt><dd data-es="Animaciones. Con E eliges en la rueda">Emotes. Hold E for the wheel</dd>
     <dt data-es="T o Enter">T or Enter</dt><dd data-es="Escribir en el chat">Write in the chat</dd>
+    <dt>Tab</dt><dd data-es="Ver jugadores y tiempos">See players and times</dd>
     <dt>Q</dt><dd data-es="Volver al último aro">Back to the last ring</dd>
     <dt>R</dt><dd data-es="Empezar de nuevo">Restart</dd>
   </dl>
@@ -105,8 +109,22 @@
   <label class="ajuste"><input id="efectos" type="checkbox"> <span data-es="Efectos de velocidad">Speed effects</span></label>
   <label class="ajuste"><input id="ver-fps" type="checkbox"> <span data-es="Ver FPS">Show FPS</span></label></div>
   <button id="seguir" class="boton" data-es="Seguir">Resume</button>
-  <p class="enlaces"><button id="reiniciar" class="enlace" data-es="Empezar de nuevo">Restart</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
+  <p class="enlaces"><button id="reiniciar" class="enlace" data-es="Empezar de nuevo">Restart</button><button id="ver-gente" class="enlace" data-es="Jugadores">Players</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
 </section>
+
+<section id="partida" aria-label="Match" data-es-label="Partida">
+  <h2 id="partida-titulo"></h2>
+  <p id="partida-estado" role="status"></p>
+  <div class="cuadro"><p class="cabeza"><span></span><span data-es="Jugador">Player</span><span></span><span>Total</span></p><ol id="partida-puestos" class="lista"></ol></div>
+  <button id="revancha" class="boton" data-es="Jugar otra">Play again</button>
+  <p class="enlaces"><button id="a-la-sala" class="enlace" data-es="Volver al menú">Back to menu</button><button id="dejar" class="enlace" data-es="Dejar la partida">Leave match</button></p>
+</section>
+
+<aside id="jugadores" aria-label="Players" data-es-label="Jugadores" hidden>
+  <h2 id="jugadores-titulo"></h2>
+  <p class="cabeza"><span data-es="Jugador">Player</span><span class="num-de-mapa"></span><span data-es="Global">Overall</span></p>
+  <ol id="jugadores-lista" class="lista"></ol>
+</aside>
 
 <section id="final" aria-label="Result" data-es-label="Resultado">
   <h2 id="titulo-final"></h2>

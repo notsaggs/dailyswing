@@ -14,7 +14,8 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 
 - **Swing for speed.** A well-timed release gains more than holding forward or spamming the dash.
 - **Four new maps every day.** They open together at 00:00 UTC and you have the whole day to play them. Nine themes: floating town, snowy village, red canyon, neon city, jungle ruins, white islands, autumn temples, lava peaks and candy land.
-- **Live races.** See other players run the same map, or open a private room with friends. Chat with them and mute anyone; messages are not stored.
+- **Live races.** See other players run the same map, and chat with them and mute anyone; messages are not stored. Hold Tab to see who is online and their times.
+- **Matches with friends.** Open a private room and play ten rounds on random maps. Everyone starts at once, you get one try per round, and the lowest total time wins.
 - **Two leaderboards.** One per map and one for the whole day: most maps finished first, then the lowest total time. The server replays the inputs of every race before accepting its time.
 - **Spectate.** Watch whoever is racing now, or the replays of the map's top ten. An eye shows how many people are watching you.
 - **Your own character.** Face, hair, outfit and extras.
@@ -30,6 +31,7 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 | Shift or right click | Dash |
 | 1 to 4, or hold E | Emotes |
 | T or Enter | Chat with the players on your map |
+| Tab (hold) | Players and their times |
 | Mouse | Look |
 | A / D / S | Lean, brake |
 | Q / R | Back to the last ring, restart |
@@ -45,7 +47,7 @@ npm start
 
 Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio`, `nieve`, `desierto`, `noche`, `selva`, `islas`, `otono`, `volcan`, `dulce`).
 
-`npm test` checks the math, the mouse filter and that upcoming maps can be finished.
+`npm test` checks the math, the mouse filter, a ten-round match and that upcoming maps can be finished.
 
 ## How it works
 

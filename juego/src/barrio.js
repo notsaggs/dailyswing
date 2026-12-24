@@ -8,14 +8,15 @@ import { crearVisibles, PARTES_CASA } from './visible.js';
 import { ESTILOS, crearPlanta } from './estilos.js';
 import { T } from './idioma.js';
 
-export function crearEscena(mundo, lienzo) {
+// antes: la escena anterior, ya soltada, cuando se cambia de mapa sin recargar la página
+export function crearEscena(mundo, lienzo, antes) {
   const r = azar(mundo.semilla + 'deco'), entre = (a, b) => a + (b - a) * r(), elegir = (l) => l[Math.floor(r() * l.length)];
   const E = ESTILOS[mundo.tema], L = elegir(E.luces), F = elegir(E.familias), HOJAS = E.hojas, noche = !!E.oscuro, col = (h) => new THREE.Color(h), v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const giro = r() * 1.2 - 0.6, dirSol = v3(Math.sin(giro) * 0.8, L.altura, -Math.cos(giro) * 0.8).normalize(); // hacia adelante, para el contraluz
 
-  const render = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
+  const render = antes?.render ?? new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
   render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFShadowMap; render.info.autoReset = false;
-  const esc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, 0.3, 1700);
+  const esc = new THREE.Scene(), cam = antes?.cam ?? new THREE.PerspectiveCamera(70, 1, 0.3, 1700);
   const niebla = col(L.bajo).lerp(col(L.medio), 0.45); esc.fog = new THREE.FogExp2(niebla, 0.0026);
   esc.add(new THREE.HemisphereLight(col(L.sombra).lerp(col('#ffffff'), 0.45), col(L.bajo).multiplyScalar(0.75), noche ? 2.6 : 2.1));
   const sol = new THREE.DirectionalLight(L.sol, noche ? 2.6 : 4.3); esc.add(sol, sol.target);
@@ -245,5 +246,10 @@ export function crearEscena(mundo, lienzo) {
     }
   }
   const info = () => `${T('graphics|gráficos')} ${T(NIVELES[nivel].nombre)}, ${render.domElement.width}×${render.domElement.height}`;
-  return { esc, cam, render, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
+  // Libera la memoria de la placa de video
+  function soltar() {
+    removeEventListener('resize', ajustar); efectos.soltar(); sol.shadow.map?.dispose();
+    esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  }
+  return { soltar, esc, cam, render, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

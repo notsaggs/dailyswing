@@ -73,6 +73,7 @@ export function crearEfectos(render, esc, cam) {
     nivel(o) { base.samples = o.msaa; base.dispose(); mFinal.defines.MUESTRAS = o.blur; mFinal.needsUpdate = true; conRayos = o.rayos; hayRayos = true; render.setRenderTarget(rayos); render.clear(); render.setRenderTarget(null); corte = true; },
     // Después de un salto de cámara no hay que desenfocar
     cortar() { corte = true; },
+    soltar() { for (const x of [base, base.depthTexture, claro, rayos, ...niveles.flatMap((n) => [n.a, n.b]), plano.geometry, mClaro, mBlur, mRayos, mFinal]) x.dispose(); },
     dibujar(dt, o) {
       render.setRenderTarget(base); render.render(esc, cam);
       cam.updateMatrixWorld(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);

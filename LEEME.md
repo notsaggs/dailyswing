@@ -25,12 +25,14 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
   - `src/mate.js`: seno, coseno y demás, idénticos en todos los navegadores. `src/repeticion.js`: graba y repite una carrera.
   - `src/raton.js`: filtra los saltos falsos del ratón. El modo espectador está en `src/main.js` («Mirar carreras»).
   - `src/red.js`: conexión en línea. `src/rivales.js`: los demás jugadores. `src/nombre.js`: reglas del nombre.
+  - `src/partida.js`: partidas de diez rondas entre amigos. `src/conectados.js`: lista de jugadores (Tab).
   - `src/idioma.js`: inglés por defecto y español. Los textos van como `'English|Español'`.
   - `src/barrio.js`: luz, casas, aros y niveles de gráficos (`NIVELES`). `src/nubes.js`: nubes. `src/efectos.js`: brillo, desenfoque y color.
   - `src/personaje.js`: personaje. `src/aspecto.js`: opciones del vestuario. `src/vestuario.js`: su panel.
   - `src/main.js`: controles, cámara e interfaz. `src/sonido.js`: sonidos.
 - `servidor/worker.js`: ranking y salas en vivo (Cloudflare). Vuelve a simular cada carrera antes de aceptarla. `wrangler.jsonc`: su configuración.
 - `pruebas/enlinea.mjs`: prueba la parte en línea. `pruebas/acompanar.mjs`: jugadores simulados para ver el multijugador.
+- `pruebas/partida.mjs`: prueba una partida entera con un reloj simulado, sin servidor. `pruebas/amigos.mjs <sala>`: jugadores simulados que juegan partidas en una sala.
 - `pruebas/publicado.mjs`: prueba el juego ya publicado sin dejar tiempos en el ranking.
 - `pruebas/mapas.mjs`: comprueba que los mapas se puedan terminar. `node pruebas/mapas.mjs 60 0` revisa 60 días desde el primero.
 - `pruebas/piloto.mjs`: mide cuatro estilos de juego. El técnico tiene que ganar; el recto y el spam, perder.
