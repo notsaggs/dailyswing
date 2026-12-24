@@ -18,9 +18,14 @@ export function crearTienda(pintar) {
   const linea = () => { const p = nodo('p', 'aviso', aviso); p.setAttribute('role', 'alert'); return p; };
   // Va siempre junto al código
   const cuidado = () => nodo('p', 'prueba', tr('This code is your purchase, so don\'t share it. It works in one browser at a time: if someone else uses it, you lose the items here.|Este código es tu compra: no lo compartas. Sirve en un navegador a la vez: si lo usa otra persona, aquí lo pierdes.'));
-  function verCodigo(cual = enGrupos(codigo)) {
-    const d = nodo('div', 'codigo'), c = nodo('output', '', cual), b = boton('chico', tr('Copy|Copiar'), 'copiar', async () => { try { await navigator.clipboard.writeText(cual); b.textContent = tr('Copied|Copiado'); } catch { getSelection().selectAllChildren(c); } });
+  function verCodigo() {
+    const cual = enGrupos(codigo), d = nodo('div', 'codigo'), c = nodo('output', '', cual), b = boton('chico', tr('Copy|Copiar'), 'copiar', async () => { try { await navigator.clipboard.writeText(cual); b.textContent = tr('Copied|Copiado'); } catch { getSelection().selectAllChildren(c); } });
     d.append(c, b); return d;
+  }
+  // Un renglón para escribir el código o el correo. El servidor distingue cuál es
+  function pedirCodigo(tipo, ejemplo, nombre, texto) {
+    const e = nodo('form', 'codigo'), i = nodo('input'), b = nodo('button', 'chico', texto); i.type = tipo; i.placeholder = ejemplo; i.maxLength = 254; i.autocomplete = tipo === 'email' ? 'email' : 'off'; i.spellcheck = false; i.value = escrito; i.dataset.clave = 'codigo'; i.setAttribute('aria-label', nombre); b.dataset.clave = 'recuperar';
+    e.onsubmit = (ev) => { ev.preventDefault(); escrito = i.value; if (i.value.trim()) mandar('recuperar', { codigo: i.value }); }; e.append(i, b); return e;
   }
   return {
     conectar(f) { pedir = f; },
@@ -33,7 +38,7 @@ export function crearTienda(pintar) {
       if (o.t === 'sala') return pintar();
       clearTimeout(espera);
       if (o.t === 'pago') return ir({ en: 'pago', p: o.p, orden: o.orden, precio: o.precio, url: o.url });
-      if (o.t === 'sincodigo') { aviso = o.usado ? tr('That payment was already used. Enter your purchase code instead.|Ese pago ya se usó. Escribe tu código de compra.') : tr('That code doesn\'t match any purchase. Check it and try again.|Ese código no es de ninguna compra. Revísalo y prueba otra vez.'); return pintar(); }
+      if (o.t === 'sincodigo') { aviso = o.correo ? tr('No new payment with that email yet. It can take a minute to arrive. Use the one on your PayPal or Ko-fi receipt.|Todavía no hay un pago nuevo con ese correo. Puede tardar un minuto. Usa el que figura en tu recibo de PayPal o Ko-fi.') : o.usado ? tr('That payment was already used. Enter your purchase code instead.|Ese pago ya se usó. Escribe tu código de compra.') : tr('That code doesn\'t match any purchase. Check it and try again.|Ese código no es de ninguna compra. Revísalo y prueba otra vez.'); return pintar(); }
       if (o.t === 'mio') { escrito = ''; ir(o.nuevo || o.recuperado ? { en: 'listo', p: o.nuevo } : null); }
     },
     // Lo que va debajo del título de cada conjunto
@@ -45,11 +50,11 @@ export function crearTienda(pintar) {
     pantalla() {
       if (!paso) return null; const d = nodo('div', 'caja');
       if (paso.en === 'pago') {
-        const t = TIENDA[paso.p], fila = nodo('div', 'fila'), nota = `DS-${paso.orden.slice(2, 6)}-${paso.orden.slice(6)}`;
+        const t = TIENDA[paso.p], fila = nodo('div', 'fila');
         d.append(nodo('h3', '', tr(t.nombre)), nodo('p', '', tr(t.trae)), nodo('p', 'precio', `$${(paso.precio / 100).toFixed(2)} USD`), nodo('p', '', tr('One payment, yours for good. It only changes how you look.|Un solo pago y te queda para siempre. Solo cambia cómo te ves.')));
         if (paso.url) {
-          const a = nodo('a', 'boton', tr('Pay on Ko-fi|Pagar en Ko-fi')); a.href = paso.url; a.target = '_blank'; a.rel = 'noopener'; a.dataset.clave = 'kofi'; a.onclick = () => { navigator.clipboard?.writeText(nota).catch(() => {}); aviso = tr('Waiting for Ko-fi. Your items arrive here a few seconds after you pay.|Esperando a Ko-fi. Te llega aquí unos segundos después de pagar.'); setTimeout(pintar); };
-          d.append(nodo('p', '', tr('Paste this order code in the message on Ko-fi, so we know it\'s you:|Pega este código de pedido en el mensaje de Ko-fi, para saber que eres tú:')), verCodigo(nota)); fila.append(a);
+          const a = nodo('a', 'boton', tr('Pay on Ko-fi|Pagar en Ko-fi')); a.href = paso.url; a.target = '_blank'; a.rel = 'noopener'; a.dataset.clave = 'kofi'; 
+          d.append(a, nodo('p', '', tr('Paid? Enter the email you paid with to get your items here.|¿Ya pagaste? Escribe el correo con el que pagaste y te llega aquí.')), pedirCodigo('email', 'name@example.com', tr('Email you paid with|Correo con el que pagaste'), tr('Get my items|Recibir')));
         }
         if (prueba) d.append(nodo('p', 'prueba', tr('The test button charges nothing.|El botón de prueba no cobra nada.'))); d.append(linea());
         if (prueba) fila.append(boton('boton segundo', tr('Pay (test)|Pagar (prueba)'), 'pagar', () => mandar('pagar', { orden: paso.orden }))); fila.append(boton('boton segundo', tr('Back|Volver'), 'volver', () => ir(null))); d.append(fila);
@@ -66,11 +71,9 @@ export function crearTienda(pintar) {
     },
     // Al final de la solapa: el código propio, y dónde escribir uno
     pie() {
-      const f = nodo('fieldset'), e = nodo('form', 'codigo'), i = nodo('input'); f.append(nodo('legend', '', tr('Your purchases|Tus compras')));
+      const f = nodo('fieldset'); f.append(nodo('legend', '', tr('Your purchases|Tus compras')));
       if (codigo) f.append(...(muestra ? [verCodigo(), cuidado()] : [boton('chico', tr('Show my code|Ver mi código'), 'ver', () => { muestra = true; pintar(); })]));
-      i.placeholder = 'XXXX-XXXX-XXXX'; i.maxLength = 200; i.autocomplete = 'off'; i.spellcheck = false; i.value = escrito; i.dataset.clave = 'codigo'; i.setAttribute('aria-label', tr('Purchase code|Código de compra'));
-      const b = nodo('button', 'chico', tr('Restore|Recuperar')); b.dataset.clave = 'recuperar'; e.onsubmit = (ev) => { ev.preventDefault(); escrito = i.value; if (i.value.trim()) mandar('recuperar', { codigo: i.value }); }; e.append(i, b);
-      f.append(nodo('p', '', tr('Enter your purchase code. If you paid without the order code, enter the Ko-fi transaction ID.|Escribe tu código de compra. Si pagaste sin el código de pedido, escribe el número de transacción de Ko-fi.')), e, linea()); return f;
+      f.append(nodo('p', '', tr('Enter your purchase code. If you just paid, enter the email you paid with or the transaction ID.|Escribe tu código de compra. Si acabas de pagar, escribe el correo con el que pagaste o el número de transacción.')), pedirCodigo('text', 'XXXX-XXXX-XXXX', tr('Purchase code or email|Código de compra o correo'), tr('Restore|Recuperar')), linea()); return f;
     },
   };
 }

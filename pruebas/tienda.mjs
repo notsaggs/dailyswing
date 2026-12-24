@@ -54,16 +54,18 @@ b.saluda(TODO); await b.espera('sala'); assert.deepEqual((await b.espera('sala')
 // Volver a escribir el propio no quita nada
 await pausa(); a.manda({ t: 'recuperar', codigo: mio.codigo }); const igual = await a.espera('mio'); assert.deepEqual([igual.quitado, igual.tiene.length], [undefined, 2]);
 
-// Ko-fi: con el código de pedido llega solo, aunque lo escriban distinto. Un token falso, otro producto o una propina no entregan nada
-const k = await entrar(); k.manda({ t: 'comprar', p: 'orgullo' }); const pide = await k.espera('pago'); assert.equal(pide.url, 'https://ko-fi.com/s/prueba2'); k.manda({ t: 'comprar', p: 'orgullo' }); assert.equal((await k.espera('pago')).orden, pide.orden, 'el pedido no cambia');
-assert.equal((await avisar(['prueba2'], pide.orden, { verification_token: 'otro' })).estado, 403); assert.equal((await avisar(['ajeno'], pide.orden)).estado, 200); await avisar([], pide.orden, { type: 'Donation', shop_items: null }); await k.nada('mio');
+// Ko-fi: el pago queda esperando y se reclama una vez, con el correo. Un token falso, otro producto o una propina no entregan nada
+const azar = () => `p${crypto.randomUUID().slice(0, 8)}@example.com`, k = await entrar(), mail = azar(), pide = async (j, codigo) => { await pausa(); j.manda({ t: 'recuperar', codigo }); };
+k.manda({ t: 'comprar', p: 'orgullo' }); const suya = await k.espera('pago'); assert.equal(suya.url, 'https://ko-fi.com/s/prueba2'); k.manda({ t: 'comprar', p: 'orgullo' }); assert.equal((await k.espera('pago')).orden, suya.orden, 'el pedido no cambia');
+assert.equal((await avisar(['prueba2'], null, { email: mail, verification_token: 'otro' })).estado, 403); assert.equal((await avisar(['ajeno'], null, { email: mail })).estado, 200); await avisar([], null, { email: mail, type: 'Donation', shop_items: null });
 for (const [body, method] of [['data=no', 'POST'], ['x'.repeat(30000), 'POST'], [undefined, 'GET']]) assert.equal((await fetch(KOFI, { method, body })).status, 400);
-const p1 = await avisar(['PRUEBA2'], `hi! my code: ${pide.orden.replace(/^(..)(....)/, '$1-$2-').toLowerCase()} thanks`), llego = await k.espera('mio'); assert.deepEqual([llego.tiene, llego.nuevo], [['orgullo'], 'orgullo']);
-await avisar(['prueba2'], pide.orden, { kofi_transaction_id: p1.tx }); await k.nada('mio'); // el mismo aviso dos veces
-k.manda({ t: 'recuperar', codigo: p1.tx }); assert.equal((await k.espera('sincodigo')).usado, true);
-// Sin código de pedido se reclama una vez con el número de transacción, aunque peguen el enlace entero. Entrega lo que se pagó
-await pausa(); const p2 = await avisar(['prueba1', 'prueba3'], ''); k.manda({ t: 'recuperar', codigo: `https://ko-fi.com/x?txid=${p2.tx}` }); assert.deepEqual((await k.espera('mio')).tiene, ['orgullo', 'hilos', 'paises']);
-const l = await entrar({}); l.manda({ t: 'recuperar', codigo: p2.tx }); assert.equal((await l.espera('sincodigo')).usado, true);
-// Pagó con la página cerrada: lo tiene al volver
-l.manda({ t: 'comprar', p: 'hilos' }); const lejos = (await l.espera('pago')).orden; l.cierra(); await avisar(['prueba1'], lejos); assert.deepEqual((await entrar({}, l.id)).sala.tiene, ['hilos']);
+await pide(k, mail); assert.equal((await k.espera('sincodigo')).correo, true);
+const p1 = await avisar(['PRUEBA2'], null, { email: mail }); await avisar(['prueba2'], null, { email: mail, kofi_transaction_id: p1.tx }); // el mismo aviso dos veces
+await pide(k, azar()); assert.equal((await k.espera('sincodigo')).correo, true); await pide(k, `  ${mail.toUpperCase()} `); const llego = await k.espera('mio'); assert.deepEqual([llego.tiene, llego.nuevo], [['orgullo'], 'orgullo']);
+const l = await entrar({}); await pide(l, mail); assert.equal((await l.espera('sincodigo')).correo, true, 'el correo sirve una vez'); await pide(l, p1.tx); assert.equal((await l.espera('sincodigo')).usado, true);
+// Otra compra con el mismo correo se suma. También vale el número de transacción, aunque peguen el enlace entero
+await avisar(['prueba1'], null, { email: mail }); await pide(k, mail); assert.deepEqual((await k.espera('mio')).tiene, ['orgullo', 'hilos']);
+const p2 = await avisar(['prueba3'], null, { email: null }); await pide(k, `https://ko-fi.com/x?txid=${p2.tx}`); assert.deepEqual((await k.espera('mio')).tiene, ['orgullo', 'hilos', 'paises']);
+// Dos compras juntas antes de reclamar llegan las dos
+const dos = azar(); await avisar(['prueba1'], null, { email: dos }); await avisar(['prueba3'], null, { email: dos }); await pide(l, dos); assert.deepEqual((await l.espera('mio')).tiene.sort(), ['hilos', 'paises']);
 console.log('tienda bien: Ko-fi, catálogo, bloqueo, compra, órdenes ajenas y repetidas, mudanza, suma y códigos viejos'); process.exit();

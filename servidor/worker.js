@@ -34,9 +34,11 @@ async function kofi(req, env) {
   let o; try { const t = await req.text(); if (t.length > 20_000) throw 0; o = JSON.parse(new URLSearchParams(t).get('data')); } catch {} if (!o || typeof o !== 'object') return new Response('Pedido inválido', { status: 400 });
   if (!crypto.subtle.timingSafeEqual(await resumen(String(o.verification_token)), await resumen(env.KOFI_TOKEN))) return new Response('Token inválido', { status: 403 });
   const codigos = new Map([...deKofi(env)].map(([p, c]) => [c.toLowerCase(), p])), productos = o.type === 'Shop Order' && Array.isArray(o.shop_items) ? [...new Set(o.shop_items.map((x) => codigos.get(String(x?.direct_link_code).toLowerCase())).filter(Boolean))] : [];
-  const tx = pelar(o.kofi_transaction_id); if (productos.length && tx) await env.MUNDO.get(env.MUNDO.idFromName('mundo')).cobrado(tx, productos, String(o.message ?? ''));
+  const tx = pelar(o.kofi_transaction_id); if (productos.length && tx) await env.MUNDO.get(env.MUNDO.idFromName('mundo')).cobrado(tx, productos, typeof o.email === 'string' && o.email.includes('@') ? await huella(o.email, env.KOFI_TOKEN) : null);
   return new Response('ok');
 }
+// Del correo de quien paga queda solo una huella con clave, para reconocerlo cuando lo escriba en el juego
+const huella = async (correo, clave) => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(correo.trim().toLowerCase())))].map((x) => x.toString(16).padStart(2, '0')).join(''); };
 const pelar = (x) => (typeof x === 'string' ? (x.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] ?? x).slice(0, 80).toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
 
 export default {
@@ -80,6 +82,7 @@ export class Mundo extends DurableObject {
       CREATE TABLE IF NOT EXISTS equipos (id TEXT PRIMARY KEY, codigo TEXT, cuando INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS ordenes (orden TEXT PRIMARY KEY, id TEXT, producto TEXT, precio INTEGER, estado TEXT, cuando INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS pagos (tx TEXT PRIMARY KEY, productos TEXT, id TEXT, cuando INTEGER) WITHOUT ROWID;`);
+    if (![...this.sql.exec("SELECT 1 FROM pragma_table_info('pagos') WHERE name = 'correo'")].length) this.sql.exec('ALTER TABLE pagos ADD COLUMN correo TEXT');
     if (![...this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'nombres'")].length) { // la primera vez, los nombres son de quienes ya corrieron, por orden de llegada
       this.sql.exec('CREATE TABLE nombres (clave TEXT PRIMARY KEY, id TEXT, nombre TEXT, cuando INTEGER) WITHOUT ROWID; CREATE INDEX nombres_id ON nombres (id)');
       for (const x of [...this.sql.exec('SELECT id, nombre, cuando FROM carreras ORDER BY cuando')]) this.reservar(x.nombre, x.id, x.cuando);
@@ -170,7 +173,6 @@ export class Mundo extends DurableObject {
   comprar(ws, d, p) {
     const m = this.mio(d.id); if (!m.vende.includes(p)) return;
     if (m.tiene.includes(p)) return this.mandar(ws, { t: 'mio', ...m });
-    // El código de pedido se pega en el mensaje de Ko-fi. Pedirlo otra vez da el mismo, por si ya pagó con ese
     const { precio } = TIENDA[p], a = Date.now(), item = deKofi(this.env).get(p); this.sql.exec("DELETE FROM ordenes WHERE estado = 'abierta' AND cuando < ?", a - GUARDA_NOMBRE);
     let orden = [...this.sql.exec("SELECT orden FROM ordenes WHERE id = ? AND producto = ? AND estado = 'abierta'", d.id, p)][0]?.orden;
     if (!orden) { orden = 'DS' + inventar(8); this.sql.exec("INSERT INTO ordenes VALUES (?, ?, ?, ?, 'abierta', ?)", orden, d.id, p, precio, a); }
@@ -182,14 +184,8 @@ export class Mundo extends DurableObject {
     const o = [...this.sql.exec("SELECT producto FROM ordenes WHERE orden = ? AND id = ? AND estado = 'abierta'", orden, d.id)][0]; if (!o) return;
     this.sql.exec("UPDATE ordenes SET estado = 'pagada', cuando = ? WHERE orden = ?", Date.now(), orden); this.entregar(d.id, o.producto); this.mandar(ws, { t: 'mio', ...this.mio(d.id), nuevo: o.producto });
   }
-  // Ko-fi confirmó un pago. Entrega lo que se pagó, no lo que decía el pedido; sin código de pedido queda guardado hasta que lo reclamen con el número de transacción
-  cobrado(tx, productos, mensaje) {
-    if ([...this.sql.exec('SELECT 1 FROM pagos WHERE tx = ?', tx)].length) return; // Ko-fi puede avisar dos veces
-    const nota = mensaje.toUpperCase().match(/DS[\s-]*([A-Z2-9]{4})[\s-]*([A-Z2-9]{4})(?![A-Z0-9])/), orden = nota && 'DS' + nota[1] + nota[2], id = orden && [...this.sql.exec('SELECT id FROM ordenes WHERE orden = ?', orden)][0]?.id;
-    this.sql.exec('INSERT INTO pagos VALUES (?, ?, ?, ?)', tx, JSON.stringify(productos), id ?? null, Date.now()); if (!id) return;
-    this.sql.exec("UPDATE ordenes SET estado = 'pagada', cuando = ? WHERE orden = ?", Date.now(), orden); for (const p of productos) this.entregar(id, p);
-    for (const [w, d] of this.gente) if (d.id === id) this.mandar(w, { t: 'mio', ...this.mio(id), nuevo: productos[0] });
-  }
+  // Ko-fi confirmó un pago. Al comprar no se puede escribir nada, así que no dice qué jugador es: queda guardado hasta que lo reclame con su correo o con el número de transacción
+  cobrado(tx, productos, correo) { this.sql.exec('INSERT OR IGNORE INTO pagos (tx, productos, cuando, correo) VALUES (?, ?, ?, ?)', tx, JSON.stringify(productos), Date.now(), correo); } // Ko-fi puede avisar dos veces
   entregar(id, p) {
     const m = this.mio(id), codigo = m.codigo ?? inventar(12);
     this.sql.exec('INSERT OR REPLACE INTO cuentas VALUES (?, ?, ?)', codigo, JSON.stringify([...new Set([...m.tiene, p])]), Date.now()); if (!m.codigo) this.anotar(id, codigo);
@@ -204,6 +200,7 @@ export class Mundo extends DurableObject {
   }
   // Lo que ya tenía este navegador se suma a la cuenta del código, y su código viejo pasa a llevar a la misma cuenta: si quedara suelto, la compra se podría duplicar
   recuperar(ws, d, codigo) {
+    if (typeof codigo === 'string' && codigo.includes('@')) return this.porCorreo(ws, d, codigo.slice(0, 254));
     const abrir = (k) => { const c = [...this.sql.exec('SELECT tiene FROM cuentas WHERE codigo = ?', k)][0]; return c && JSON.parse(c.tiene); };
     codigo = typeof codigo === 'string' ? pelar(codigo.slice(0, 200)) : ''; let t = abrir(codigo); while (typeof t === 'string') t = abrir(codigo = t); if (!t) return this.reclamar(ws, d, codigo);
     const m = this.mio(d.id); if (m.codigo !== codigo) {
@@ -213,10 +210,18 @@ export class Mundo extends DurableObject {
     this.mandar(ws, { t: 'mio', ...this.mio(d.id), recuperado: true });
   }
 
-  // Pagó sin poner el código de pedido: vale una sola vez, y desde ahí manda el código de compra
+  // Cada pago se reclama una sola vez, y desde ahí manda el código de compra
   reclamar(ws, d, tx) {
-    const x = [...this.sql.exec('SELECT productos, id FROM pagos WHERE tx = ?', tx)][0]; if (!x || x.id) return this.mandar(ws, { t: 'sincodigo', usado: !!x || undefined });
-    this.sql.exec('UPDATE pagos SET id = ? WHERE tx = ?', d.id, tx); const l = JSON.parse(x.productos); for (const p of l) this.entregar(d.id, p); this.mandar(ws, { t: 'mio', ...this.mio(d.id), nuevo: l[0] });
+    const x = [...this.sql.exec('SELECT tx, productos, id FROM pagos WHERE tx = ?', tx)][0]; if (!x || x.id) return this.mandar(ws, { t: 'sincodigo', usado: !!x || undefined });
+    this.dar(ws, d, [x]);
+  }
+  async porCorreo(ws, d, correo) {
+    const h = this.env.KOFI_TOKEN && await huella(correo, this.env.KOFI_TOKEN), l = h ? [...this.sql.exec('SELECT tx, productos FROM pagos WHERE correo = ? AND id IS NULL', h)] : [];
+    if (l.length) this.dar(ws, d, l); else this.mandar(ws, { t: 'sincodigo', correo: true });
+  }
+  dar(ws, d, pagos) {
+    const l = pagos.flatMap((x) => JSON.parse(x.productos)); for (const x of pagos) this.sql.exec('UPDATE pagos SET id = ?, correo = NULL WHERE tx = ?', d.id, x.tx);
+    for (const p of l) this.entregar(d.id, p); this.mandar(ws, { t: 'mio', ...this.mio(d.id), nuevo: l[0] });
   }
 
   hola(ws, o) {

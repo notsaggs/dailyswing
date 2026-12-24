@@ -340,3 +340,4 @@ li .nom, p .nom { line-height: 0; } /* una letra más grande no agranda el rengl
 .letreros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; } .letreros button { min-width: 0; min-height: 48px; padding: 8px 4px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .26); color: #fff; font: 750 20px/1.2 Sofia, sans-serif; overflow: hidden; cursor: pointer; } .letreros button:hover { background: rgb(255 255 255 / .42); } .letreros [aria-pressed=true] { background: rgb(255 255 255 / .42); box-shadow: 0 0 0 4px var(--amarillo); }
 @media (min-aspect-ratio: 1/1) { .colores.finos { gap: 8px; } .colores.finos button { width: 34px; height: 34px; } } /* las diez tintas en una fila */
 a.boton { text-decoration: none; }
+.codigo input[type=email] { text-transform: none; } .caja > a.boton { display: block; text-align: center; margin: 4px 0 14px; }
