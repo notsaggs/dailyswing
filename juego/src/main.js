@@ -48,7 +48,7 @@ if (dado && pedido && dado.mapa !== pedido) { pedido = ''; const u = new URL(loc
 const fecha = suelto ? pedido : dado?.mapa ?? `${NOMBRES[Math.floor(Math.random() * NOMBRES.length)]}-${Math.random().toString(36).slice(2, 7)}`; // si no hay forma, uno de práctica
 const CLAVE = PREFIJO + fecha, del = partes(fecha), diario = !!del, clima = temaDe(fecha), tema = T(TEMAS[clima].nombre);
 // La dirección queda limpia con los mapas de hoy. En una sala lleva el número, para que todos vayan al mismo
-const conMapa = (u) => { u.searchParams.delete('dia'); u.searchParams.delete('mapa'); if (!diario || del.dia !== alEntrar) u.searchParams.set('mapa', fecha); else if (del.n > 1 && u.searchParams.has('sala')) u.searchParams.set('mapa', del.n); return u; };
+const conMapa = (u) => { u.searchParams.delete('dia'); u.searchParams.delete('mapa'); if (!diario || del.dia !== alEntrar) u.searchParams.set('mapa', fecha); else if (del.n > 1 && u.searchParams.has('sala')) u.searchParams.set('mapa', del.n); u.search = u.search.replace(/online=(?=&|$)/, 'online'); return u; };
 if (!sinMapa) { const u = conMapa(new URL(location.href)); if (u.href !== location.href) history.replaceState(null, '', u); }
 
 // Pantalla de carga: cada paso espera a que se dibuje, porque el cálculo que sigue ocupa todo el navegador
@@ -117,7 +117,7 @@ let tAviso;
 
 // ---------- En línea ----------
 let tabla = null, enviando = false, verDia = false, verGente = !diario;
-const chat = crearChat($('chat'), { enviar: (x, c) => { if (red.lista()) red.pedir('chat', { x, c }); return red.lista(); }, solo: () => !rivales.cuantos(), enSala: () => new URLSearchParams(location.search).has('sala'), enCarrera: () => estado === 'jugando' });
+const chat = crearChat($('chat'), { enviar: (x, c) => { if (red.lista()) red.pedir('chat', { x, c }); return red.lista(); }, solo: () => !rivales.cuantos(), enSala: () => /[?&](sala|online)\b/.test(location.search), enCarrera: () => estado === 'jugando' });
 // Al escribir se sueltan los controles, pero la carrera sigue
 const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (const k in tecla) tecla[k] = false; chat.abrir(); };
 const red = crearRed(fecha, (o) => {
@@ -146,20 +146,23 @@ function pintarRanking() {
   if (verGente) { if (red.lista()) conectados.filas(lista); } else if (hay && t) { t.top.forEach(([n, s, h], i) => fila(i + 1, n, s, i + 1 === t.puesto, h)); if (t.puesto > 10) fila(t.puesto, red.nombre(), t.tics, true, t.hechos); }
   verMiFila();
   $('sin-puestos').textContent = !red.lista() ? T('Offline. You can still play: your time will be sent when you reconnect.|Sin conexión. Puedes jugar igual: tu tiempo se envía cuando vuelva.') : !diario ? T('Random maps are for practice and have no leaderboard.|Los mapas al azar son para practicar y no tienen ranking.') : verGente ? T('Best time on this map, and overall today.|Mejor tiempo en este mapa, y global de hoy.') : hay && verDia && t?.top.length ? T('Most maps finished first, then lowest total time.|Primero quien completó más mapas; después, el menor tiempo total.') : hay && !t?.top.length ? T('Nobody has finished yet. The first time could be yours.|Todavía no llegó nadie. La primera marca puede ser tuya.') : '';
-  const aqui = rivales.cuantos() + 1; $('conectados').textContent = !red.lista() ? '' : red.sala() ? `${T('Friends room|Sala de amigos')}: ${aqui} ${aqui === 1 ? T('player|jugador') : T('players|jugadores')}` : tabla ? `${tabla.conectados} ${T('online|en línea')}` : '';
+  const aqui = rivales.cuantos() + 1; $('en-publica').textContent = tabla?.publicas || ''; $('ir-publica').title = tabla?.publicas ? T(`${tabla.publicas} playing now|${tabla.publicas} jugando ahora`) : ''; $('ir-publica').hidden = !!red.sala();
+  $('conectados').textContent = !red.lista() ? '' : red.sala() ? `${T('Friends room|Sala de amigos')}: ${aqui} ${aqui === 1 ? T('player|jugador') : T('players|jugadores')}` : tabla ? `${tabla.conectados} ${T('online|en línea')}` : '';
   $('invitar').textContent = red.sala() ? T('Copy room link|Copiar enlace de la sala') : T('Play with friends|Jugar con amigos');
 }
 async function copiar(texto) {
   try { await navigator.clipboard.writeText(texto); return true; } catch {}
   const a = document.createElement('textarea'); a.value = texto; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok; // sin https no hay portapapeles moderno
 }
+// Partida pública: se entra directo, sin recargar la página
+$('ir-publica').onclick = () => { guardarNombre(); history.replaceState(null, '', '/?online'); red.entrarPublica(); chat.pintar(); pintarRanking(); };
 $('invitar').onclick = async () => {
-  const u = new URL(location.href); u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', conMapa(u)); // todos al mismo mapa
+  const u = new URL(location.href); if (red.publica()) u.search = '?online'; else u.searchParams.set('sala', red.sala() || red.abrirSala()); history.replaceState(null, '', conMapa(u)); // todos al mismo mapa
   const ok = await copiar(u.href); $('invitar').textContent = ok ? T('Link copied|Enlace copiado') : T('Copy the address from your browser|Copia la dirección del navegador'); setTimeout(pintarRanking, 2200);
 };
 for (const [id, d] of [['tabla-mapa', false], ['tabla-dia', true]]) $(id).onclick = () => { verDia = d; verGente = false; pintarRanking(); };
 $('tabla-gente').onclick = () => { verGente = true; conectados.pedir(); pintarRanking(); }; setInterval(() => { if (verGente && estado === 'menu') conectados.pedir(); }, 1e4);
-const sinSala = (u) => { u.searchParams.delete('sala'); return u; }; $('salir-sala').onclick = () => { location.href = sinSala(new URL(location.href)); };
+const sinSala = (u) => { u.searchParams.delete('sala'); u.searchParams.delete('online'); return u; }; $('salir-sala').onclick = () => { location.href = sinSala(new URL(location.href)); };
 $('nombre').value = red.nombre();
 function guardarNombre() { const bien = red.llamarse($('nombre').value); $('mal-nombre').textContent = bien || !limpiarNombre($('nombre').value) ? '' : T('That name is not allowed|Ese nombre no se puede usar'); $('nombre').value = red.nombre(); }
 $('nombre').onchange = guardarNombre; $('nombre').onkeydown = (ev) => { if (ev.key === 'Enter') { guardarNombre(); $('nombre').blur(); $('jugar').focus(); } };
@@ -171,6 +174,7 @@ const verTabla = (s) => { document.body.classList.toggle('con-tabla', s); if (s)
 $('ver-tabla').onclick = () => verTabla(true); $('cerrar-tabla').onclick = () => verTabla(false);
 setInterval(() => { if (estado === 'menu' || estado === 'final') red.pedir('ranking'); }, 45e3);
 pintarMenu(); setInterval(pintarMenu, 2e4);
+try { if (sessionStorage.getItem('colgado:fuera')) { sessionStorage.removeItem('colgado:fuera'); $('noticia').textContent = T('You left the online match after three rounds without playing|Saliste de la partida en línea tras tres rondas sin jugar'); } } catch {}
 
 function avisar(txt, clase = '') { const a = $('aviso'); clearTimeout(tAviso); a.className = ''; void a.offsetWidth; a.textContent = txt; a.className = 'ver ' + clase; tAviso = setTimeout(() => (a.className = ''), 950); }
 function ayudar() {
@@ -228,6 +232,7 @@ const partida = crearPartida(red, {
     gesto = 0; salida = 0; rueda.cerrar(); conectados.cerrar(); document.body.classList.remove('con-tabla'); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); red.quieto(); tDemo = 0; yaw = 0; vista.cortar(); this.mostrar(); document.exitPointerLock?.();
   },
   mostrar() { if (estado !== 'partida') cambiar('partida'); partida.pintar(); },
+  corrio: () => e.empezo,
   cerrar(quedarse) { const u = new URL(location.href); if (!quedarse) sinSala(u); location.replace(u); }, // vuelve con el mapa del día
 });
 // Los segundos antes de largar. Se puede mirar alrededor, pero no moverse
@@ -252,7 +257,7 @@ function irAlMenu() {
 }
 
 // ---------- Mirar carreras ----------
-// Primero quienes corren ahora, después las repeticiones de los diez primeros; si no hay nadie, el bot
+// Primero quienes corren ahora, después los fantasmas de los tres primeros; si no hay nadie, el bot
 let visto = null, tMiro = 0, volverA = 0; // volverA: a quién se miraba en vivo cuando terminó su carrera
 // Quien corre ahora se ve normal; las repeticiones, como fantasma, para no confundirlas
 const figura = () => (visto.puesto || visto.rastro && rivales.corriendo().length ? fBot : yo);
@@ -261,7 +266,7 @@ const avisarMiro = (n) => { clearTimeout(tMiro); tMiro = setTimeout(() => red.pe
 const claveDe = (o) => (o.n ? 'v' + o.n : o.puesto ? 'p' + o.puesto : 'bot');
 function carrerasParaVer() {
   const l = rivales.corriendo().map((j) => ({ n: j.n, nombre: j.nombre }));
-  if (red.lista() && diario && tabla?.mapa === fecha) tabla.top.forEach(([nombre, tics], i) => l.push({ puesto: i + 1, nombre, tics }));
+  if (red.lista() && diario && tabla?.mapa === fecha) tabla.top.slice(0, 3).forEach(([nombre, tics], i) => l.push({ puesto: i + 1, nombre, tics }));
   return l.length ? l : [{ nombre: 'Bot', tics: Math.round(mundo.bot.tiempo / DT), rastro: mundo.bot.rastro }];
 }
 function verCarrera(o) {
@@ -302,8 +307,8 @@ function mirarCuadro(dt) {
   if (visto.nuevo) { visto.nuevo = false; yaw = meta; foco.copy(pos); inclina = 0; figura().reset(pos); vista.cortar(); }
   yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2.6);
   const f = figura(); yo.ver(!visto.n && f === yo); fBot.ver(!visto.n && f === fBot); if (!visto.n) f.poner(pos, vel, gancho, h < 1, dt, reloj, { cam: cam.position });
-  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.nombre, pos, f === fBot ? 'fantasma' : '');
-  const que = visto.n ? T('Live|En vivo') : visto.puesto ? `${T('Rank|Puesto')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
+  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.puesto ? `${visto.nombre} (${T('ghost|fantasma')})` : visto.nombre, pos, f === fBot ? 'fantasma' : '');
+  const que = visto.n ? T('Live|En vivo') : visto.puesto ? `${T('Ghost|Fantasma')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
   if ($('mira-dato').textContent !== dato) $('mira-dato').textContent = dato;
 }
 // Vestuario: el personaje posa en la terraza de salida, y arrastrando se lo gira

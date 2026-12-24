@@ -11,7 +11,7 @@ let nombre = limpiarNombre(leer('nombre')); if (!nombre) { nombre = inventarNomb
 
 export function crearRed(mapa, recibir) {
   let ws, lista = false, espera = 2000, otros = 0, cola = [], tCola = 0, salio = false;
-  let sala = new URLSearchParams(location.search).get('sala') || ''; if (!/^[a-z0-9]{1,8}$/.test(sala)) sala = '';
+  let sala = new URLSearchParams(location.search).get('sala') || ''; if (!/^[a-z0-9]{1,8}$/.test(sala)) sala = ''; if (new URLSearchParams(location.search).has('online')) sala = 'online'; // la partida pública
   const mandar = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
   const saludar = () => mandar({ t: 'hola', id, nombre, aspecto: cargar(), mapa, sala });
   // Lo que falta enviar: la mejor carrera de cada mapa. Se manda de a una para no pasar el límite de mensajes
@@ -35,6 +35,7 @@ export function crearRed(mapa, recibir) {
     lista: () => lista, sala: () => sala, nombre: () => nombre, saludar, pedir: (t, mas) => { if (lista) mandar({ t, mapa, ...mas }); },
     // Devuelve false si el nombre no sirve
     llamarse(n) { n = limpiarNombre(n); if (!n || nombreFeo(n)) return false; if (n !== nombre) { nombre = n; escribir('nombre', n); saludar(); } return true; },
+    publica: () => sala === 'online', entrarPublica() { sala = 'online'; lista = false; saludar(); },
     abrirSala() { sala = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join(''); lista = false; saludar(); return sala; },
     // Si había una carrera mejor esperando, se queda esa
     carrera(tics, datos) { const p = pendientes(); if (!(p[mapa]?.tics <= tics)) { p[mapa] = { tics, datos }; guardarPendientes(p); } enviarPendiente(); },

@@ -282,3 +282,12 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat), .canal { pointer-
 /* Seguir y volver al menú, uno al lado del otro */
 #pausa .fila .boton, #final .fila .boton { white-space: nowrap; }
 @media (max-width: 460px) { #pausa .fila, #final .fila { gap: 10px; } #pausa .fila .boton, #final .fila .boton { padding-inline: 16px; font-size: 21px; } }
+/* Partida pública */
+#en-publica { margin-left: 10px; padding: 1px 9px 2px; font-size: .8em; background: var(--amarillo); color: var(--tinta); border-radius: 4px; } #en-publica:empty { display: none; }
+#menu .fila .boton { white-space: nowrap; }
+@media (min-aspect-ratio: 1/1) { #menu .fila { flex-wrap: nowrap; width: max-content; gap: 12px; } #menu .fila .boton { padding-inline: 25px; } #menu .fila #jugar { padding-inline: 34px; } }
+@media (min-aspect-ratio: 1/1) and (max-width: 1150px) { #menu .fila .boton { font-size: 22px; padding-inline: 20px; } #menu .fila #jugar { padding-inline: 28px; } }
+.publica .cabeza, .publica .lista li, .publica #jugadores.en-partida .lista li { grid-template-columns: 24px 1fr minmax(76px, auto) minmax(104px, auto); }
+@media (max-aspect-ratio: 1/1) and (max-height: 740px) { #menu .teclas { display: none; } #menu .fila { gap: 10px; } #menu .fila .boton { padding-block: 13px 14px; } }
+@media (min-width: 461px) { #mirando p { width: 262px; } }
+@media (max-width: 460px) { .publica .cabeza, .publica .lista li, .publica #jugadores.en-partida .lista li { grid-template-columns: 16px 1fr 54px 98px; column-gap: 6px; } }

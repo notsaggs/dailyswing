@@ -10,6 +10,8 @@ import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje, claveNombre, 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, GUARDA_NOMBRE = 60 * DIA;
 // Partidas de una sala: cuántas rondas, lo que dura cada una como mucho (en tics de 1/120 s) y las esperas, en milisegundos
 const RONDAS = 10, MAX_RONDAS = 20, LIMITE = 90 * 120, CARGA = 30e3, CUENTA = 4e3, COLCHON = 2e3, ENTRE = 9e3, ULTIMO = 30e3, CORTE = 7e3, MAX_JUGADORES = 24;
+// Partidas públicas: salas online1, online2… a las que entra cualquiera. Siempre hay una andando
+const RONDAS_PUBLICAS = 5, CARGA_PUBLICA = 15e3, ENTRE_PARTIDAS = 15e3, PUBLICA = 'online', esPublica = (s) => s.startsWith(PUBLICA);
 const alAzar = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 const ROL_AVISO = '1585405309655056464'; // rol "Daily map" del Discord: solo lo tiene quien pidió el aviso
 
@@ -135,7 +137,7 @@ export class Mundo extends DurableObject {
   hola(ws, o) {
     if (!/^[0-9a-f]{32}$/.test(o.id) || !/^[\w-]{1,40}$/.test(o.mapa) || !/^[a-z0-9]{0,8}$/.test(o.sala ?? '')) return;
     const { nombre, ocupado } = this.nombrar(o.nombre, o.id);
-    const aspecto = sanear(o.aspecto), clave = `${o.mapa}|${o.sala ?? ''}|`, antes = this.gente.get(ws), salaAntes = salaDe(antes);
+    const aspecto = sanear(o.aspecto), antes = this.gente.get(ws), salaAntes = salaDe(antes), sala = esPublica(o.sala ?? '') ? this.publicaPara(o.id, salaAntes) : o.sala ?? '', clave = `${o.mapa}|${sala}|`;
     let d = antes;
     if (antes && antes.g.startsWith(clave) && antes.id === o.id) Object.assign(d, { nombre, aspecto });
     else {
@@ -187,6 +189,16 @@ export class Mundo extends DurableObject {
   // Fases: carga (espera a que todos tengan el mapa), corre, tabla (entre rondas) y fin. La alarma cierra la que se demora
   enSala(s) { const r = new Map(); for (const [ws, d] of this.gente) if (salaDe(d) === s) r.set(ws, d); return r; }
   presentes(s) { return new Set([...this.enSala(s).values()].map((d) => d.id)); }
+  // A qué partida pública va: a la suya si ya estaba en una; si no, a la que tenga más gente y lugar
+  publicaPara(id, estaba) {
+    if (esPublica(estaba)) return estaba; for (const [s, p] of this.partidas) if (esPublica(s) && p.jug[id] && this.presentes(s).size) return s;
+    let mejor = '', cuantos = -1; for (let i = 1; !mejor || i <= this.partidas.size + 1; i++) { const n = this.presentes(PUBLICA + i).size; if (n < GRUPO && n > cuantos) { mejor = PUBLICA + i; cuantos = n; } }
+    return mejor;
+  }
+  enPublicas() { return new Set([...this.gente.values()].filter((d) => esPublica(salaDe(d))).map((d) => d.id)).size; }
+  // Quien entra a una partida pública empezada corre, pero no califica hasta la siguiente. Si hay gente y queda menos de dos que
+  // califiquen (uno estaba solo y llegó otro, o se fueron los demás), después de esta ronda empieza una partida nueva para todos
+  seReinicia(s) { const p = this.partidas.get(s), hay = this.presentes(s); return esPublica(s) && !!p && hay.size > 1 && [...hay].filter((id) => p.jug[id] && !p.jug[id].nc).length < 2; }
   // Quien crea la sala elige cuántas rondas. Si no está, manda el que lleva más tiempo, hasta que vuelva
   sala(s, id) {
     let x = this.salas.get(s); const a = Date.now(); if (x && a - x.cuando < DIA / 2) return x;
@@ -198,7 +210,7 @@ export class Mundo extends DurableObject {
   guardarSala(x) { this.sql.exec('INSERT OR REPLACE INTO salas (sala, dueno, rondas, cuando, unico) VALUES (?, ?, ?, ?, ?)', x.sala, x.dueno, x.rondas, x.cuando, x.unico); }
   manda(s) { const x = this.salas.get(s), hay = this.presentes(s); return x && hay.has(x.dueno) ? x.dueno : [...hay][0]; }
   elegir(d, n, unico) {
-    const s = salaDe(d); if (!s || !Number.isInteger(n) || n < 1 || n > MAX_RONDAS || this.manda(s) !== d.id) return;
+    const s = salaDe(d); if (!s || esPublica(s) || !Number.isInteger(n) || n < 1 || n > MAX_RONDAS || this.manda(s) !== d.id) return;
     const x = this.sala(s, d.id); x.rondas = n; x.unico = unico === true ? 1 : 0; this.guardarSala(x); this.contarPartida(s);
   }
   guardarPartida(s) {
@@ -210,34 +222,44 @@ export class Mundo extends DurableObject {
   // Cada uno recibe la partida entera y cuál es él. Las claves de los jugadores no salen de acá
   contarPartida(s) {
     const p = this.partidas.get(s), sala = this.enSala(s), hay = this.presentes(s), a = Date.now(), ids = p ? Object.keys(p.jug) : [];
-    const jefe = this.manda(s), m = { t: 'partida', gente: hay.size, elegidas: this.salas.get(s)?.rondas ?? RONDAS, unico: !!(p && p.fase !== 'fin' ? p.unico : this.salas.get(s)?.unico), jefe: [...sala.values()].find((d) => d.id === jefe)?.nombre };
-    if (p) Object.assign(m, { r: p.r, rondas: p.rondas ?? RONDAS, limite: LIMITE, mapa: p.mapa, fase: p.fase, faltan: p.hasta - a, salida: p.salida - a, queda: p.fin - a, jugadores: ids.map((id) => ({ nombre: p.jug[id].nombre, tics: p.jug[id].tics, aca: hay.has(id), listo: p.listos.includes(id) })) });
+    const jefe = this.manda(s), m = { t: 'partida', gente: hay.size, elegidas: this.salas.get(s)?.rondas ?? RONDAS, publica: esPublica(s) || undefined, nueva: this.seReinicia(s) || undefined, unico: !!(p && p.fase !== 'fin' ? p.unico : this.salas.get(s)?.unico), jefe: [...sala.values()].find((d) => d.id === jefe)?.nombre };
+    if (p) Object.assign(m, { r: p.r, rondas: p.rondas ?? RONDAS, limite: LIMITE, mapa: p.mapa, fase: p.fase, faltan: p.hasta - a, salida: p.salida - a, queda: p.fin - a, jugadores: ids.map((id) => ({ nombre: p.jug[id].nombre, tics: p.jug[id].tics, aca: hay.has(id), listo: p.listos.includes(id), nc: p.jug[id].nc })) });
     for (const [ws, d] of sala) this.mandar(ws, { ...m, yo: ids.indexOf(d.id), manda: d.id === jefe });
   }
   empezarPartida(d) {
-    const s = salaDe(d), p = this.partidas.get(s), hay = this.enSala(s); if (!s || p && p.fase !== 'fin' || this.presentes(s).size < 2) return;
-    const jug = {}; for (const x of hay.values()) if (Object.keys(jug).length < MAX_JUGADORES) jug[x.id] = { nombre: x.nombre, tics: [] };
+    const s = salaDe(d), p = this.partidas.get(s); if (!s || esPublica(s) || p && p.fase !== 'fin' || this.presentes(s).size < 2) return; this.arrancar(s);
+  }
+  arrancar(s) {
+    const jug = {}; for (const x of this.enSala(s).values()) if (Object.keys(jug).length < MAX_JUGADORES) jug[x.id] = { nombre: x.nombre, tics: [] };
     const temas = [...NOMBRES]; for (let i = temas.length - 1; i > 0; i--) { const j = alAzar(i + 1); [temas[i], temas[j]] = [temas[j], temas[i]]; } // todas las temáticas antes de repetir una
-    this.partidas.set(s, { temas, jug, rondas: this.salas.get(s)?.rondas ?? RONDAS, unico: this.salas.get(s)?.unico ?? 0 }); this.nuevaRonda(s, 0);
+    this.partidas.set(s, { temas, jug, rondas: esPublica(s) ? RONDAS_PUBLICAS : this.salas.get(s)?.rondas ?? RONDAS, unico: this.salas.get(s)?.unico ?? 0 }); this.nuevaRonda(s, 0);
   }
   nuevaRonda(s, r) {
     const p = this.partidas.get(s), clave = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('');
-    Object.assign(p, { r, mapa: `${p.temas[r % p.temas.length]}-${clave}`, fase: 'carga', hasta: Date.now() + CARGA, salida: 0, fin: 0, listos: [] }); for (const j of Object.values(p.jug)) delete j.ult; this.guardarPartida(s);
+    Object.assign(p, { r, mapa: `${p.temas[r % p.temas.length]}-${clave}`, fase: 'carga', hasta: Date.now() + (esPublica(s) ? CARGA_PUBLICA : CARGA), salida: 0, fin: 0, listos: [] }); for (const j of Object.values(p.jug)) delete j.ult; this.guardarPartida(s);
   }
   // Quien entra con la partida empezada juega desde la ronda actual, con el tiempo máximo en las que se perdió
   llego(d) {
-    const s = salaDe(d), p = this.partidas.get(s); this.sala(s, d.id); if (!p) return this.contarPartida(s);
+    const s = salaDe(d), p = this.partidas.get(s);
+    if (esPublica(s)) {
+      if (!p || !p.jug[d.id] && this.presentes(s).size < 2) return this.arrancar(s); // no hay nadie corriendo: empieza ahora
+      if (p.jug[d.id]) p.jug[d.id].nombre = d.nombre; else if (p.fase !== 'fin') { const aTiempo = p.r === 0 && p.fase === 'carga'; p.jug[d.id] = { nombre: d.nombre, tics: Array(p.fase === 'tabla' ? p.r + 1 : p.r).fill(LIMITE), nc: aTiempo ? undefined : 1 }; }
+      if (p.fase === 'carga' && this.seReinicia(s)) return this.arrancar(s); // nadie corre todavía: no hace falta esperar
+      return this.guardarPartida(s);
+    }
+    this.sala(s, d.id); if (!p) return this.contarPartida(s);
     if (p.jug[d.id]) p.jug[d.id].nombre = d.nombre; else if (p.fase !== 'fin' && Object.keys(p.jug).length < MAX_JUGADORES) p.jug[d.id] = { nombre: d.nombre, tics: Array(p.fase === 'tabla' ? p.r + 1 : p.r).fill(LIMITE) };
     this.guardarPartida(s);
   }
   salio(s) {
     const p = this.partidas.get(s); if (!p || !this.presentes(s).size) return this.contarPartida(s); // si no queda nadie, la borra la alarma
+    if (esPublica(s) && p.fase !== 'fin') { const hay = this.presentes(s); for (const id in p.jug) if (p.jug[id].nc && !hay.has(id)) delete p.jug[id]; }
     if (p.fase === 'corre') this.acortar(s);
     if (p.fase === 'carga' && this.todosListos(s)) this.largar(s); else this.guardarPartida(s);
   }
   todosListos(s) { const p = this.partidas.get(s), hay = this.presentes(s); return Object.keys(p.jug).every((id) => !hay.has(id) || p.listos.includes(id)); }
-  // Si todos los que están ya tienen un tiempo, la ronda termina en un rato. Con un solo intento, enseguida: se espera un momento a quien se cortó
-  acortar(s) { const p = this.partidas.get(s), hay = this.presentes(s); if (Object.entries(p.jug).every(([id, j]) => !hay.has(id) || j.tics.length > p.r)) { if (p.unico) p.hasta = Math.min(p.hasta, Date.now() + CORTE); else { p.fin = Math.min(p.fin || p.hasta, Date.now() + ULTIMO); p.hasta = p.fin + COLCHON; } } }
+  // A quien no califica no se lo espera, salvo que esté solo. Si todos los que están ya tienen un tiempo, la ronda termina en un rato. Con un solo intento, enseguida: se espera un momento a quien se cortó
+  acortar(s) { const p = this.partidas.get(s), hay = this.presentes(s), aca = Object.entries(p.jug).filter(([id]) => hay.has(id)).map((x) => x[1]), valen = aca.filter((j) => !j.nc); if ((valen.length ? valen : aca).every((j) => j.tics.length > p.r)) { if (p.unico) p.hasta = Math.min(p.hasta, Date.now() + CORTE); else { p.fin = Math.min(p.fin || p.hasta, Date.now() + ULTIMO); p.hasta = p.fin + COLCHON; } } }
   listo(d, mapa) {
     const s = salaDe(d), p = this.partidas.get(s); if (!p?.jug[d.id] || p.fase !== 'carga' || p.mapa !== mapa || p.listos.includes(d.id)) return;
     p.listos.push(d.id); if (this.todosListos(s)) this.largar(s); else this.guardarPartida(s);
@@ -253,12 +275,13 @@ export class Mundo extends DurableObject {
   }
   cerrarRonda(s) {
     const p = this.partidas.get(s); for (const j of Object.values(p.jug)) while (j.tics.length <= p.r) j.tics.push(LIMITE);
-    p.fase = p.r + 1 >= (p.rondas ?? RONDAS) ? 'fin' : 'tabla'; p.hasta = Date.now() + (p.fase === 'fin' ? 3600e3 : ENTRE); this.guardarPartida(s);
+    p.fase = p.r + 1 >= (p.rondas ?? RONDAS) ? 'fin' : 'tabla'; p.hasta = Date.now() + (p.fase !== 'fin' ? ENTRE : esPublica(s) ? ENTRE_PARTIDAS : 3600e3); this.guardarPartida(s);
   }
   async alarm() {
     const a = Date.now(); for (const [s, p] of [...this.partidas]) {
       if (p.hasta > a + 20) continue;
-      if (p.fase === 'fin' || !this.presentes(s).size) { this.partidas.delete(s); this.guardarPartida(s); }
+      if (esPublica(s) && this.presentes(s).size && (p.fase === 'fin' || p.fase === 'tabla' && this.seReinicia(s))) this.arrancar(s);
+      else if (p.fase === 'fin' || !this.presentes(s).size) { this.partidas.delete(s); this.guardarPartida(s); }
       else if (p.fase === 'carga') this.largar(s); else if (p.fase === 'corre') this.cerrarRonda(s); else this.nuevaRonda(s, p.r + 1);
     }
     if (this.partidas.size) this.ctx.storage.setAlarm(Math.max(a + 20, Math.min(...[...this.partidas.values()].map((x) => x.hasta))));
@@ -295,9 +318,9 @@ export class Mundo extends DurableObject {
   podio(dia) { const t = this.global(dia); return { top: t.slice(0, 3).map((x) => [x.nombre, x.tics, x.hechos]), total: t.length }; }
   personas() { return new Set([...this.gente.values()].map((d) => d.id)).size; } // quien tiene dos pestañas cuenta una vez
   ranking(d, mapa) {
-    if (!this.mapaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.personas() };
+    if (!this.mapaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.personas(), publicas: this.enPublicas() };
     const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id), g = this.global(partes(mapa).dia), j = g.findIndex((x) => x.id === d.id);
-    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.personas(),
+    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.personas(), publicas: this.enPublicas(),
       dia: { top: g.slice(0, 10).map((x) => [x.nombre, x.tics, x.hechos]), puesto: j + 1, tics: g[j]?.tics, hechos: g[j]?.hechos, total: g.length } };
   }
   // Quiénes están conectados y dónde, con su mejor tiempo en ese mapa y lo que llevan en el día. Primero los del mismo mapa.
@@ -305,10 +328,10 @@ export class Mundo extends DurableObject {
   quienes(ws, d, mapa) {
     const s = salaDe(d), vale = this.mapaVale(mapa), de = (l) => new Map(l.map((x) => [x.id, x])), t = de(vale ? this.tabla(mapa) : []), g = de(vale ? this.global(partes(mapa).dia) : []), vistos = new Map();
     const aca = mapaDe(d), hoy = fechaDe(Date.now()), otros = new Set(), cual = (k) => { const p = partes(k); return p?.dia === hoy ? p.n : 0; };
-    for (const x of this.gente.values()) if (salaDe(x) === s) { if (!vistos.has(x.id) || x === d) vistos.set(x.id, x); } else if (salaDe(x)) otros.add(x.id);
+    for (const x of this.gente.values()) if (salaDe(x) === s) { if (!vistos.has(x.id) || x === d) vistos.set(x.id, x); } else if (salaDe(x) && !esPublica(salaDe(x))) otros.add(x.id);
     const l = [...vistos.values()].map((x) => ({ n: x.n, nombre: x.nombre, aca: mapaDe(x) === aca, m: cual(mapaDe(x)), c: x.c, tics: t.get(x.id)?.tics, hechos: g.get(x.id)?.hechos, suma: g.get(x.id)?.tics, yo: x === d || undefined }))
       .sort((a, b) => b.aca - a.aca || (a.tics ?? 1e9) - (b.tics ?? 1e9) || (b.hechos ?? 0) - (a.hechos ?? 0));
-    this.mandar(ws, { t: 'quienes', mapa, total: l.length, salas: s ? 0 : otros.size, lista: l.filter((x, i) => i < 24 || x.yo) });
+    this.mandar(ws, { t: 'quienes', mapa, total: l.length, salas: s ? 0 : otros.size, publicas: s ? 0 : this.enPublicas(), lista: l.filter((x, i) => i < 24 || x.yo) });
   }
   // El fantasma a seguir es el mejor de ese mapa. Quien ya es el primero corre contra el bot
   rival(ws, d, mapa) {
@@ -317,9 +340,9 @@ export class Mundo extends DurableObject {
     const f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', mapa, r.id)][0];
     this.mandar(ws, f ? { t: 'rival', mapa, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'rival', mapa });
   }
-  // Repetición de uno de los diez primeros, para mirarla
+  // Repetición de uno de los tres primeros, para mirarla
   ver(ws, o) {
-    if (!this.mapaVale(o.mapa) || !Number.isInteger(o.puesto) || o.puesto < 1 || o.puesto > 10) return;
+    if (!this.mapaVale(o.mapa) || !Number.isInteger(o.puesto) || o.puesto < 1 || o.puesto > 3) return;
     const r = this.tabla(o.mapa)[o.puesto - 1], f = r && [...this.sql.exec('SELECT rastro FROM rastros WHERE fecha = ? AND id = ?', o.mapa, r.id)][0];
     this.mandar(ws, f ? { t: 'ver', puesto: o.puesto, nombre: r.nombre, aspecto: r.aspecto, tics: r.tics, rastro: JSON.parse(f.rastro) } : { t: 'ver', puesto: o.puesto });
   }

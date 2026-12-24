@@ -16,12 +16,13 @@ export function crearConectados(red, { mapas, afk, partida }) {
       lista.append(li);
     }
     const nota = (x) => lista.append(Object.assign(document.createElement('li'), { className: 'mas', textContent: x }));
+    if (ultimo.publicas) nota(T(`${ultimo.publicas} in the online match|${ultimo.publicas} en la partida en línea`));
     if (ultimo.salas) nota(T(`${ultimo.salas} more in private rooms|${ultimo.salas} más en salas privadas`));
     if (ultimo.total > ultimo.lista.length) nota(T(`and ${ultimo.total - ultimo.lista.length} more|y ${ultimo.total - ultimo.lista.length} más`));
   }
   function pintar() {
     if (!abierto) return; const p = partida.datos(); $('jugadores').classList.toggle('en-partida', !!p);
-    $('jugadores-titulo').textContent = p ? T(`Round ${p.r + 1} of ${p.rondas}|Ronda ${p.r + 1} de ${p.rondas}`) : !red.lista() ? T('Offline|Sin conexión') : `${T('Players online|Jugadores conectados')}: ${ultimo ? ultimo.total + (ultimo.salas || 0) : ''}`;
+    $('jugadores-titulo').textContent = p ? T(`Round ${p.r + 1} of ${p.rondas}|Ronda ${p.r + 1} de ${p.rondas}`) : !red.lista() ? T('Offline|Sin conexión') : `${T('Players online|Jugadores conectados')}: ${ultimo ? ultimo.total + (ultimo.salas || 0) + (ultimo.publicas || 0) : ''}`;
     if (p) partida.filas($('jugadores-lista')); else filas($('jugadores-lista'));
   }
   const pedir = () => { if (!partida.datos()) red.pedir('quienes'); pintar(); };
