@@ -47,7 +47,7 @@
   <div id="lineas" role="log"></div>
   <p id="chat-pista" data-es="Elige un nombre para silenciarlo" hidden>Select a name to mute it</p>
   <input id="escribir" maxlength="90" autocomplete="off" enterkeyhint="send" aria-label="Message" data-es-label="Mensaje" hidden>
-  <button id="ir-chat" class="enlace">Chat</button>
+  <div id="canales"><button id="ir-chat" class="enlace">Chat</button><button id="canal-mapa" class="canal"></button><button id="canal-global" class="canal" data-es="Global">Global</button></div>
 </section>
 
 <main id="menu">
@@ -58,7 +58,7 @@
   <p class="teclas"><b>W</b> <span data-es="avanzar">move</span><b data-es="Clic">Click</b> <span data-es="colgarte">swing</span><b data-es="Espacio">Space</b> <span data-es="salto doble">double jump</span><b>Shift</b> dash</p>
   <label id="fila-nombre"><span data-es="Tu nombre">Your name</span> <input id="nombre" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><p id="mal-nombre" role="alert"></p>
   <div class="fila"><button id="jugar" class="boton" data-es="Jugar">Play</button><button id="ir-vestuario" class="boton segundo" data-es="Vestuario">Locker</button><button id="ir-mirar" class="boton segundo" data-es="Mirar">Watch</button></div>
-  <div id="sala" hidden><p id="sala-gente"></p><button id="empezar-partida" class="boton segundo" data-es="Partida de 10 rondas">Start 10 rounds</button><p data-es="10 mapas al azar, hasta 90 s cada uno. Gana quien suma menos tiempo.">10 random maps, up to 90 s each. Lowest total time wins.</p></div>
+  <div id="sala" hidden><p id="sala-gente"></p><div class="fila-sala"><button id="empezar-partida" class="boton segundo"></button><label id="fila-rondas" hidden><span data-es="Rondas">Rounds</span> <select id="rondas"></select></label></div><p id="sala-reglas"></p></div>
   <p id="marca"></p>
   <p class="enlaces"><button id="invitar" class="enlace">Play with friends</button><button id="salir-sala" class="enlace" hidden data-es="Salir de la sala">Leave room</button><button id="ver-tabla" class="enlace" data-es="Ver ranking">Leaderboard</button><button id="otro-mapa" class="enlace">Try a random map</button><button id="volver-hoy" class="enlace" hidden data-es="Volver a los mapas de hoy">Back to today's maps</button></p>
 </main>
@@ -89,7 +89,7 @@
 <section id="pausa" aria-label="Paused" data-es-label="En pausa">
   <h2 data-es="En pausa">Paused</h2>
   <p id="sigue" data-es="La ronda sigue corriendo." hidden>The round keeps going.</p>
-  <dl id="controles">
+  <div id="ajustes"><dl id="controles">
     <dt>W</dt><dd data-es="Avanzar y tomar impulso">Move and build speed</dd>
     <dt data-es="Clic">Click</dt><dd data-es="Mantener para colgarte. Suelta cuando el aro esté verde">Hold to swing. Let go when the ring turns green</dd>
     <dt data-es="Shift o clic derecho">Shift or right click</dt><dd data-es="Dash. Se recarga con un «¡Justo!», un aro o el suelo">Dash. Recharges on a Perfect, a ring or the ground</dd>
@@ -98,7 +98,7 @@
     <dt data-es="A y D">A and D</dt><dd data-es="Inclinarte a los lados">Lean sideways</dd>
     <dt>S</dt><dd data-es="Frenar">Brake</dd>
     <dt data-es="1 a 4, o E">1 to 4, or E</dt><dd data-es="Animaciones. Con E eliges en la rueda">Emotes. Hold E for the wheel</dd>
-    <dt data-es="T o Enter">T or Enter</dt><dd data-es="Escribir en el chat">Write in the chat</dd>
+    <dt data-es="T o Enter">T or Enter</dt><dd data-es="Chat. Con Tab cambias entre mapa y global">Chat. Press Tab to switch between map and global</dd>
     <dt>Tab</dt><dd data-es="Ver jugadores y tiempos">See players and times</dd>
     <dt>Q</dt><dd data-es="Volver al último aro">Back to the last ring</dd>
     <dt>R</dt><dd data-es="Empezar de nuevo">Restart</dd>
@@ -107,7 +107,7 @@
   <label class="ajuste"><span data-es="Volumen del viento">Wind volume</span> <input id="viento" type="range" min="0" max="1" step="0.05"></label>
   <div class="par"><label class="ajuste"><span data-es="Gráficos">Graphics</span> <select id="graficos"><option value="auto" data-es="Automático">Auto</option><option value="2" data-es="Alto">High</option><option value="1" data-es="Medio">Medium</option><option value="0" data-es="Bajo">Low</option></select></label>
   <label class="ajuste"><input id="efectos" type="checkbox"> <span data-es="Efectos de velocidad">Speed effects</span></label>
-  <label class="ajuste"><input id="ver-fps" type="checkbox"> <span data-es="Ver FPS">Show FPS</span></label></div>
+  <label class="ajuste"><input id="ver-fps" type="checkbox"> <span data-es="Ver FPS">Show FPS</span></label></div></div>
   <button id="seguir" class="boton" data-es="Seguir">Resume</button>
   <p class="enlaces"><button id="reiniciar" class="enlace" data-es="Empezar de nuevo">Restart</button><button id="ver-gente" class="enlace" data-es="Jugadores">Players</button><button class="enlace al-menu" data-es="Menú principal">Main menu</button></p>
 </section>

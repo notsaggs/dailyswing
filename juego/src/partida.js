@@ -1,4 +1,4 @@
-// Partidas entre amigos: diez rondas en mapas al azar, un intento por ronda. Gana quien suma menos tiempo.
+// Partidas entre amigos: varias rondas (las que elige quien creó la sala) en mapas al azar, un intento por ronda. Gana quien suma menos tiempo.
 // El servidor lleva la cuenta y manda la partida entera en cada cambio; acá se muestra y se sigue el paso.
 import { T, segundos } from './idioma.js';
 import { TEMAS } from './temas.js';
@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 
 // red: la conexión. juego: ponerMapa(clave), correr(salida), cortar(), mostrar(), cerrar(quedarse)
 export function crearPartida(red, juego) {
-  let p = null, gente = 0, puesto = '', cargando = false, corrida = '', enviado = null, volvio = false;
+  let p = null, gente = 0, sala = { elegidas: 10 }, puesto = '', cargando = false, corrida = '', enviado = null, volvio = false;
   const ahora = () => performance.now(), yo = () => p?.jugadores[p.yo], hecho = () => yo()?.tics.length > p.r;
   const total = (j) => j.tics.reduce((a, b) => a + b, 0), faltan = () => Math.max(0, Math.ceil((p.hasta - ahora()) / 1000));
   // Entre quienes corrieron las mismas rondas; quien todavía corre se compara con lo que lleva hasta la ronda anterior
@@ -45,7 +45,10 @@ export function crearPartida(red, juego) {
   function pintarSala() {
     const s = !!red.sala(); document.body.classList.toggle('con-sala', s); $('sala').hidden = $('salir-sala').hidden = !s; if (!s) return;
     $('sala-gente').textContent = !red.lista() ? T('Connecting|Conectando') : gente < 2 ? T('Only you in the room. Send the link to your friends.|Estás solo en la sala. Envía el enlace a tus amigos.') : T(`${gente} players in the room|${gente} jugadores en la sala`);
-    $('empezar-partida').disabled = !red.lista() || gente < 2;
+    const n = sala.elegidas; $('empezar-partida').disabled = !red.lista() || gente < 2;
+    $('empezar-partida').textContent = T(`Start ${n} ${n === 1 ? 'round' : 'rounds'}|Partida de ${n} ${n === 1 ? 'ronda' : 'rondas'}`);
+    $('fila-rondas').hidden = !sala.manda; $('rondas').value = n;
+    $('sala-reglas').textContent = T(`Random maps, up to 90 s each. Lowest total time wins.|Mapas al azar, hasta 90 s cada uno. Gana quien suma menos tiempo.`) + (sala.manda || !sala.jefe ? '' : ` ${T(`${sala.jefe} picks the number of rounds.|${sala.jefe} elige cuántas rondas.`)}`);
   }
 
   async function cargar(mapa) {
@@ -64,12 +67,14 @@ export function crearPartida(red, juego) {
     volvio = false; pintar();
   }
 
+  for (let i = 1; i <= 20; i++) $('rondas').append(new Option(i, i));
+  $('rondas').onchange = () => red.pedir('rondas', { n: +$('rondas').value });
   $('empezar-partida').onclick = $('revancha').onclick = () => red.pedir('partida');
   $('dejar').onclick = () => juego.cerrar(false); $('a-la-sala').onclick = () => juego.cerrar(true);
   return {
     activa: () => !!p, pintarSala, filas, datos: () => p,
     recibir(o) {
-      gente = o.gente; const estaba = !!p;
+      gente = o.gente; sala = { elegidas: o.elegidas ?? 10, manda: o.manda, jefe: o.jefe }; const estaba = !!p;
       if (!o.fase || o.yo < 0 || o.fase === 'fin' && !estaba) { if (estaba) juego.cerrar(true); p = null; return pintarSala(); } // una partida que terminó antes de entrar no se muestra
       p = { ...o, hasta: ahora() + o.faltan, salida: ahora() + o.salida }; pintarSala(); seguir();
     },

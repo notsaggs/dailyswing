@@ -74,7 +74,8 @@ const foco = new THREE.Vector3();
 const tecla = {}; let apretando = false, toque = false, volver = false, pideDash = false, pideSalto = false, usoDash = false, sens = 1, dedos = new Map();
 
 document.body.classList.toggle('tactil', tactil);
-function cambiar(s) { estado = s; document.body.dataset.estado = s; }
+const lugar = () => (estado === 'jugando' || estado === 'final' || estado === 'partida' ? 1 : estado === 'pausa' ? 2 : estado === 'mirar' ? 3 : 0); // lo que ven los demás en la lista
+function cambiar(s) { estado = s; document.body.dataset.estado = s; red.estoy(lugar()); }
 
 // Interfaz
 $('numero').textContent = diario ? `${T('Day|Día')} ${numeroDia(fecha)}` : T('Random|Al azar');
@@ -112,11 +113,11 @@ let tAviso;
 
 // ---------- En línea ----------
 let tabla = null, enviando = false, verDia = false, verGente = !diario;
-const chat = crearChat($('chat'), { enviar: (x) => { if (red.lista()) red.pedir('chat', { x }); return red.lista(); }, solo: () => !rivales.cuantos(), enCarrera: () => estado === 'jugando' });
+const chat = crearChat($('chat'), { enviar: (x, c) => { if (red.lista()) red.pedir('chat', { x, c }); return red.lista(); }, solo: () => !rivales.cuantos(), enSala: () => new URLSearchParams(location.search).has('sala'), enCarrera: () => estado === 'jugando' });
 // Al escribir se sueltan los controles, pero la carrera sigue
 const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (const k in tecla) tecla[k] = false; chat.abrir(); };
 const red = crearRed(fecha, (o) => {
-  if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; $('mal-nombre').textContent = o.ocupado ? T(`Someone already uses ${o.ocupado}. You are ${o.nombre}|Alguien ya usa ${o.ocupado}. Quedaste como ${o.nombre}`) : ''; partida.reconecto(); if (!partida.activa()) { red.pedir('ranking'); if (diario) red.pedir('rival'); } if (estado === 'pausa') red.pausa(e); if (verGente) red.pedir('quienes'); }
+  if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; $('mal-nombre').textContent = o.ocupado ? T(`Someone already uses ${o.ocupado}. You are ${o.nombre}|Alguien ya usa ${o.ocupado}. Quedaste como ${o.nombre}`) : ''; red.estoy(lugar()); chat.pintar(); partida.reconecto(); if (!partida.activa()) { red.pedir('ranking'); if (diario) red.pedir('rival'); } if (estado === 'pausa') red.pausa(e); if (verGente) red.pedir('quienes'); }
   else if (o.t === 'entra') { rivales.entra(o); if (estado === 'pausa') red.pausa(e); } else if (o.t === 'sale') rivales.sale(o.n); // el que llega también te ve en pausa
   else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a);
   else if (o.t === 'ojos') ponerOjos(o.c);

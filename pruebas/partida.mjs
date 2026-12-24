@@ -1,4 +1,4 @@
-// Prueba las partidas de diez rondas y la lista de conectados con el servidor de verdad, pero con un reloj simulado: no hace falta tenerlo andando.
+// Prueba las partidas entre amigos, los canales del chat y la lista de conectados con el servidor de verdad, pero con un reloj simulado: no hace falta tenerlo andando.
 // Uso: node pruebas/partida.mjs
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -61,8 +61,23 @@ beto.irse(); await avanzar(7100); assert.equal(ana.p.fase, c.termino ? 'tabla' :
 const b2 = entrar('Beto', 'amigos', beto.id); assert.equal(b2.p.jugadores.filter((x) => x.nombre === 'Beto').length, 1, 'al volver sigue siendo el mismo'); b2.irse(); ana.irse();
 await avanzar(200e3); assert.equal(mundo.partidas.size, 0); assert.equal(exec('SELECT * FROM partidas').length, 0); assert.equal(alarma, null);
 
+// Rondas a elección: solo las cambia quien creó la sala, o el siguiente mientras no está
+const eva = entrar('Eva', 'corta'), fito = entrar('Fito', 'corta'); assert.deepEqual([eva.p.elegidas, eva.p.manda, fito.p.manda, fito.p.jefe], [10, true, false, 'Eva']);
+fito.manda({ t: 'rondas', n: 3 }); assert.equal(eva.p.elegidas, 10, 'solo quien creó la sala'); for (const n of [0, 21, 2.5, '4', null]) eva.manda({ t: 'rondas', n }); assert.equal(eva.p.elegidas, 10);
+eva.irse(); assert.equal(fito.p.manda, true); const eva2 = entrar('Eva', 'corta', eva.id); assert.deepEqual([eva2.p.manda, fito.p.manda], [true, false], 'al volver, manda otra vez');
+eva2.manda({ t: 'rondas', n: 2 }); assert.equal(fito.p.elegidas, 2); mundo = new Mundo(ctx, {}); fito.manda({ t: 'partida' }); assert.equal(fito.p.rondas, 2, 'se recuerda aunque el servidor se duerma');
+eva2.manda({ t: 'rondas', n: 7 }); assert.deepEqual([fito.p.rondas, fito.p.elegidas], [2, 7], 'no cambia la que ya empezó');
+for (let r = 0; r < 2; r++) { for (const j of [eva2, fito]) j.manda({ t: 'listo', mapa: fito.p.mapa }); assert.equal(fito.p.fase, 'corre'); await avanzar(99e3); assert.equal(fito.p.fase, r ? 'fin' : 'tabla'); if (!r) await avanzar(9100); }
+eva2.irse(); fito.irse(); await avanzar(3700e3); assert.equal(mundo.partidas.size, 0);
+
+// Chat: el del mapa o sala queda ahí; el global llega a todos los conectados
+const chats = (j) => j.recibido.filter((x) => x.t === 'chat').map((x) => [x.x, x.c]); for (const j of [libre, otro]) j.recibido.length = 0;
+libre.manda({ t: 'chat', x: 'solo acá', c: 0 }); libre.manda({ t: 'chat', x: 'a todos', c: 1 }); assert.deepEqual(chats(otro), [['a todos', 1]]); assert.deepEqual(chats(libre), [['solo acá', 0], ['a todos', 1]]);
+otro.manda({ t: 'chat', x: 'de la sala' }); assert.equal(chats(libre).length, 2, 'lo de una sala no sale'); assert(!JSON.stringify(libre.recibido).includes('aparte'));
+
 // Conectados: en público no se ven los de las salas; en pausa el aviso llega a los demás
 const l2 = entrar('Libre dos', ''); l2.recibido.length = libre.recibido.length = 0; libre.manda({ t: 'quienes', mapa: '2031-01-05' }); let q = libre.recibido.at(-1); assert.deepEqual([q.t, q.total, q.lista.map((x) => x.nombre).sort(), q.lista.find((x) => x.yo).nombre], ['quienes', 2, ['Libre', 'Libre dos'], 'Libre']); assert(!JSON.stringify(q).includes(l2.id));
-otro.manda({ t: 'quienes', mapa: '2031-01-05' }); assert.equal(otro.recibido.at(-1).total, 1);
+assert.equal(q.salas, 1, 'cuántos hay en salas, sin decir quiénes'); otro.manda({ t: 'quienes', mapa: '2031-01-05' }); assert.deepEqual([otro.recibido.at(-1).total, otro.recibido.at(-1).salas], [1, 0]);
+const lejos = entrar('Lejos', ''); lejos.hola('2031-01-05-3'); lejos.manda({ t: 'estoy', c: 1 }); l2.manda({ t: 'estoy', c: 0 }); l2.manda({ t: 'estoy', c: 9 }); libre.manda({ t: 'quienes', mapa: '2031-01-05' }); q = libre.recibido.at(-1).lista; assert.deepEqual(q.map((x) => [x.nombre, x.aca, x.m, x.c]).slice(-2), [['Libre dos', true, 1, 0], ['Lejos', false, 3, 1]], 'dónde está cada uno, primero los del mismo mapa'); lejos.irse();
 libre.manda({ t: 'm', e: 2, q: [[0, 1, 2, 3]] }); assert.deepEqual(l2.recibido.find((x) => x.t === 'm'), { t: 'm', n: libre.dato.n, e: 2, q: [[0, 1, 2, 3]] });
-console.log(`partida: diez rondas, ${suma.map((x) => (x / 120).toFixed(2)).join(' y ')} s, tiempos máximos, revancha, salidas, reconexión, limpieza y conectados bien (${lentas} carreras del piloto sin llegar)`);
+console.log(`partida: diez rondas, ${suma.map((x) => (x / 120).toFixed(2)).join(' y ')} s, tiempos máximos, revancha, salidas, reconexión, limpieza, rondas a elección, chat y conectados bien (${lentas} carreras del piloto sin llegar)`);

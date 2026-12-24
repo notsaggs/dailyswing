@@ -109,8 +109,9 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 @media (max-aspect-ratio: 1/1) { #vestuario { top: 46dvh; bottom: 20px; width: auto; right: var(--margen); } #vestuario h2 { display: none; } #opciones { margin-block: 12px; } }
 @media (max-height: 640px) and (min-aspect-ratio: 1/1) { #menu, #pausa, #final, #vestuario { bottom: 22px; } #vestuario { top: 18px; } #controles { gap: 2px 16px; font-size: 16px; margin-bottom: 12px; } #fila-sens, .ajuste { margin-bottom: 9px; } #pausa .boton { margin-top: 12px; } }
 @media (prefers-reduced-motion: reduce) { .boton { transition: none; } }
-#pausa { max-height: calc(100dvh - 2 * var(--margen)); overflow-y: auto; scrollbar-width: none; }
-@media (max-height: 820px) and (min-aspect-ratio: 1/1) { #pausa { bottom: 20px; max-height: calc(100dvh - 32px); max-width: 560px; } #pausa h2 { font-size: 34px; margin-bottom: 8px; } #controles { gap: 3px 16px; font-size: 16px; line-height: 1.25; margin-bottom: 12px; } #pausa #fila-sens, #pausa .ajuste { margin-bottom: 8px; } #pausa .boton { margin-top: 12px; padding: 13px 32px 14px; } #pausa .enlace { margin-top: 0; padding: 12px 0 4px; } }
+/* Si no entra todo, se desplazan los controles y los ajustes: los botones quedan siempre a la vista */
+#pausa { max-height: calc(100dvh - 2 * var(--margen)); flex-direction: column; align-items: flex-start; } [data-estado=pausa] #pausa { display: flex; } #pausa > * { flex: none; } #pausa > #ajustes { flex: 0 1 auto; min-height: 60px; overflow-y: auto; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .5) transparent; }
+@media (max-height: 920px) and (min-aspect-ratio: 1/1) { #pausa { bottom: 20px; max-height: calc(100dvh - 32px); max-width: 560px; } #pausa h2 { font-size: 34px; margin-bottom: 8px; } #controles { gap: 3px 16px; font-size: 16px; line-height: 1.25; margin-bottom: 12px; } #pausa #fila-sens, #pausa .ajuste { margin-bottom: 8px; } #pausa .boton { margin-top: 12px; padding: 13px 32px 14px; } #pausa .enlace { margin-top: 0; padding: 12px 0 4px; } }
 
 /* Pantalla de carga: solo el título y el avance */
 #cargando { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 26px; background: var(--esmalte); transition: opacity .4s ease-in; } #cargando.fuera { opacity: 0; pointer-events: none; }
@@ -176,8 +177,8 @@ fieldset { border: 0; padding: 0; margin-bottom: 20px; min-width: 0; } legend { 
 [data-estado=jugando] #chat:not(.escribiendo) .vieja { opacity: 0; }
 #escribir { display: block; width: 100%; margin-top: 8px; font: 650 18px/1 Sofia, sans-serif; color: var(--esmalte); background: #fff; border: 0; border-radius: 4px; padding: 10px 12px; pointer-events: auto; -webkit-user-select: text; user-select: text; } #escribir:focus-visible { outline: 3px solid var(--amarillo); outline-offset: 2px; }
 #ir-chat { margin-top: 0; padding: 10px 0; } #chat-pista { font-size: 16px; }
-[data-estado=jugando] #ir-chat, [data-estado=jugando] #chat-pista { display: none; }
-body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: auto; }
+[data-estado=jugando] #ir-chat, [data-estado=jugando] #chat-pista, [data-estado=jugando] #chat:not(.escribiendo) .canal { display: none; }
+body:not([data-estado=jugando]) :is(#lineas button, #ir-chat), .canal { pointer-events: auto; }
 [data-estado=final] #chat, [data-estado=partida] #chat, [data-estado=menu] #chat { top: 20px; bottom: auto; }
 [data-estado=pausa] #chat { left: auto; right: var(--margen); bottom: 26px; }
 .tactil[data-estado=jugando] #chat { top: 156px; bottom: auto; width: min(320px, 70vw); }
@@ -244,7 +245,8 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: 
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada { display: none; } #sala .boton { margin: 5px 0 9px; } #sala p { font-size: 15px; } #sala #sala-gente { font-size: 16px; } #partida h2 { font-size: 28px; margin-bottom: 2px; } #partida-estado { font-size: 17px; margin-bottom: 10px; } .cuadro { max-height: calc(100dvh - 190px); padding-block: 6px; min-height: 74px; } .lista li { padding-block: 2px; font-size: 16px; } #ronda { top: 90px; } }
 @media (max-height: 459.9px) { [data-estado=menu].con-tabla #ranking { padding: 10px 18px 6px; } #ranking h2 { font-size: 20px; margin-bottom: 6px; } #tablas { margin-bottom: 4px; } #tablas button { padding: 5px 6px 6px; font-size: 16px; } #puestos li { padding-block: 1px; font-size: 16px; line-height: 1.35; } #puestos + #sin-puestos:not(:empty), #conectados { display: none; } #puestos:empty + #sin-puestos { display: block !important; } #cerrar-tabla { margin-top: 0; padding: 8px 0; } }
 #sigue { margin: -4px 0 10px; font-weight: 700; color: var(--amarillo); }
-@media (max-aspect-ratio: 1/1) { #pausa { max-height: calc(100dvh - var(--margen) - 100px); } }
+/* En vertical el chat va arriba de la pausa; mientras se escribe, la pausa se aparta */
+@media (max-aspect-ratio: 1/1) { #pausa { max-height: calc(100dvh - var(--margen) - 172px); } [data-estado=pausa] #chat:not(.escribiendo) :is(#lineas, #chat-pista) { display: none; } [data-estado=pausa]:has(#chat.escribiendo) #pausa { visibility: hidden; } }
 /* En pantallas chicas la sala ocupa el lugar del texto del mapa */
 @media (max-aspect-ratio: 1/1) { .cuadro { max-height: min(460px, calc(100dvh - 390px)); } }
 @media (max-aspect-ratio: 1/1) and (max-height: 860px) { .con-sala #menu .bajada, .con-sala #otro-mapa { display: none; } }
@@ -255,3 +257,22 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat) { pointer-events: 
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 740px) { #sala p:last-child { display: none; } #sala .boton { margin-bottom: 4px; } }
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) { .con-sala #menu h1 { font-size: 38px; margin-bottom: 10px; } }
+/* Canales del chat */
+#canales { display: flex; align-items: center; gap: 6px; } #ir-chat { margin-right: 8px; }
+.canal { font: 700 15px/1 Sofia, sans-serif; padding: 6px 9px 7px; border: 0; border-radius: 4px; color: #fff; background: rgb(18 61 146 / .72); cursor: pointer; white-space: nowrap; } .canal[aria-pressed=true] { color: var(--esmalte); background: #fff; }
+.escribiendo #canales { margin-top: 6px; } .tactil .canal { padding: 10px 12px 11px; }
+/* Cantidad de rondas */
+.fila-sala { display: flex; align-items: center; flex-wrap: wrap; column-gap: 18px; } #fila-rondas { display: flex; align-items: center; gap: 8px; font-weight: 700; } #rondas { font: 700 18px/1 Sofia, sans-serif; color: var(--esmalte); background: #fff; border: 0; border-radius: 4px; padding: 8px 10px; }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #sala .fila-sala { grid-area: 1 / 1 / 3 / 2; flex-direction: column; align-items: flex-start; } #rondas { padding: 3px 6px; font-size: 16px; } #sala .boton { margin: 0 0 6px; padding: 7px 12px 8px; } #fila-rondas { font-size: 15px; } }
+/* La tabla de la partida cede lugar para que el título y los botones entren siempre */
+[data-estado=partida] #partida { display: flex; flex-direction: column; align-items: flex-start; max-height: calc(100dvh - 2 * var(--margen)); } #partida > * { flex: none; } #partida > .cuadro { flex: 0 1 auto; align-self: stretch; max-height: 460px; min-height: 74px; }
+@media (max-height: 760px) and (min-aspect-ratio: 1/1) { #partida { bottom: 20px; } [data-estado=partida] #partida { max-height: calc(100dvh - 36px); } #final h2 { font-size: 42px; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #final h2 { font-size: 24px; margin-bottom: 4px; } #partida h2 { font-size: 24px; } }
+@media (max-aspect-ratio: 1/1) { [data-estado=partida] #partida { max-height: calc(100dvh - var(--margen) - 128px); } }
+@media (max-height: 860px) and (min-height: 460.1px) and (min-aspect-ratio: 1/1) { [data-estado=menu].con-sala #chat { top: 70px; left: auto; right: var(--margen); width: 310px; } .con-sala #lineas p:nth-last-child(n+3) { display: none; } }
+@media (max-height: 700px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada { display: none; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #pausa { max-width: calc(100vw - 2 * var(--margen) - 250px); } [data-estado=pausa] #chat { width: 230px; } #final #detalle { display: none; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { .con-sala #menu h1 { font-size: 13vw; } #sala .boton { padding: 10px 14px 11px; font-size: 18px; } .fila-sala { column-gap: 12px; } .con-sala #cartel { margin: 8px 0; } #sala { margin-top: 14px; } [data-estado=menu].con-sala #lineas { max-height: 23px; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) { .con-sala #cartel { display: none; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) { #menu h1 { font-size: 13vw; } .tactil #menu .bajada { font-size: 16px; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #menu h1 { font-size: 38px; margin-bottom: 8px; } #menu .bajada { display: none; } }

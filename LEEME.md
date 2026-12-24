@@ -25,7 +25,7 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
   - `src/mate.js`: seno, coseno y demás, idénticos en todos los navegadores. `src/repeticion.js`: graba y repite una carrera.
   - `src/raton.js`: filtra los saltos falsos del ratón. El modo espectador está en `src/main.js` («Mirar carreras»).
   - `src/red.js`: conexión en línea. `src/rivales.js`: los demás jugadores. `src/nombre.js`: reglas del nombre.
-  - `src/partida.js`: partidas de diez rondas entre amigos. `src/conectados.js`: lista de jugadores (Tab).
+  - `src/partida.js`: partidas de varias rondas entre amigos. `src/conectados.js`: lista de jugadores (Tab).
   - `src/idioma.js`: inglés por defecto y español. Los textos van como `'English|Español'`.
   - `src/barrio.js`: luz, casas, aros y niveles de gráficos (`NIVELES`). `src/nubes.js`: nubes. `src/efectos.js`: brillo, desenfoque y color.
   - `src/personaje.js`: personaje. `src/aspecto.js`: opciones del vestuario. `src/vestuario.js`: su panel.
