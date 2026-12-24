@@ -1,7 +1,7 @@
 {
   "name": "dailyswing",
   "description": "Daily grappling-hook race in the browser",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "private": true,
   "repository": "github:notsaggs/dailyswing",

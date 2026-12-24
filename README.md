@@ -59,7 +59,7 @@ Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio
 - Names are unique. A name stays reserved for the player who uses it, until they change it or spend two months away.
 - The simulation runs at a fixed 120 Hz with its own math functions, so a race replays identically in every browser and on the server.
 
-To host your own copy, replace the `routes` in `wrangler.jsonc` with your own domain (or set `workers_dev` to `true`), then run `npx wrangler login` and `npx wrangler deploy`. The daily Discord post is optional: it only runs if the `DISCORD_WEBHOOK` secret is set. File-by-file notes, in Spanish, are in [LEEME.md](LEEME.md).
+File-by-file notes, in Spanish, are in [LEEME.md](LEEME.md).
 
 ## Support
 
@@ -67,4 +67,6 @@ If you enjoy it, you can [support me on Ko-fi](https://ko-fi.com/notsag).
 
 ## License
 
-[MIT](LICENSE). Three.js (MIT) and the Chango, Sofia Sans, Grandstander, Bungee, Oleo Script and Jersey 10 fonts (OFL) keep their own licenses, included next to their files.
+All rights reserved. You can read the code and run it on your own computer for personal use, but you can't host it, upload it to any platform, redistribute it or reuse parts of it in something you publish. The full terms are in [LICENSE](LICENSE).
+
+Three.js (MIT) and the Chango, Sofia Sans, Grandstander, Bungee, Oleo Script and Jersey 10 fonts (OFL) keep their own licenses, included next to their files.

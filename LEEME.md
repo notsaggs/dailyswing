@@ -40,4 +40,4 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
 
 Cambiar `sim.js`, `mapa.js` o `temas.js` cambia los mapas: publícalo todo junto, porque las carreras ya guardadas de ese día dejan de coincidir. `pruebas/mapas.mjs` avisa si cambia la temática del primer mapa. Cada mapa diario tiene un solo recorrido, y `pruebas/mapas.mjs` falla si alguno no se puede terminar.
 
-Three.js (MIT) y las fuentes Chango, Sofia Sans, Grandstander, Bungee, Oleo Script y Jersey 10 (OFL) incluyen su licencia en su carpeta.
+El juego no es de código abierto: se puede leer y usar en privado, pero no publicarlo, copiarlo ni redistribuirlo (ver LICENSE). Three.js (MIT) y las fuentes Chango, Sofia Sans, Grandstander, Bungee, Oleo Script y Jersey 10 (OFL) incluyen su licencia en su carpeta.

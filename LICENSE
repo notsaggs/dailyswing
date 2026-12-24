@@ -1,21 +1,34 @@
-MIT License
+Dailyswing License
+Copyright (c) 2026 notsaggs. All rights reserved.
 
-Copyright (c) 2026 notsaggs
+The code, maps, art, sounds, texts and name of Dailyswing (the "Game") belong to
+notsaggs. This repository is public so people can read it. It is not open source.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+You may:
+- play the Game at https://dailyswing.lol, and share links, screenshots, videos
+  and streams of it;
+- read the code, and download and run it on your own computer for personal,
+  private and non-commercial use, such as learning how it works;
+- change that private copy for yourself;
+- view and fork this repository inside GitHub, as GitHub's Terms of Service allow.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Without written permission from notsaggs, you may not:
+- host, publish or upload the Game, or a modified version of it, to any website,
+  server, app store or game platform, whether it is free or paid;
+- copy, distribute, sublicense or sell the Game or any part of it, or use any part
+  of it in another project that you share or publish;
+- use the name Dailyswing, its logo or its look to present another product as this
+  one, or claim the Game as your own;
+- remove or change this notice.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Any use outside these terms ends your permission, and you must delete your copies.
+
+Third-party parts keep their own licenses, included next to their files, and are
+not covered by this one: Three.js (MIT) in herramientas/three and juego/vendor, and
+the fonts in juego/fuentes (SIL Open Font License).
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN
+NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE GAME OR ITS USE.
+
+To ask for permission, open an issue at https://github.com/notsaggs/dailyswing/issues
