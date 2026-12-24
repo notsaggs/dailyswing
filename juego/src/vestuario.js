@@ -75,8 +75,12 @@ export function crearVestuario(render, raiz, alCambiar) {
         d.append(paso('−', -1, tr('Previous number|Número anterior')), n, paso('+', 1, tr('Next number|Número siguiente'))); return f;
       }
       const bandera = desde >= ORGULLO; d.className = bandera ? 'banderas' : colores ? (k[0] === 'n' ? 'colores finos' : 'colores') : MUESTRAS[k] ? 'letreros' : 'piezas';
+      if (bandera) { // para quedarse sin ninguna
+        const b = document.createElement('button'), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 132; c.height = 88; x.strokeStyle = '#fff'; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.arc(66, 44, 24, 0, 7); x.moveTo(49, 27); x.lineTo(83, 61); x.stroke();
+        b.append(c); b.dataset.clave = 'sin' + desde; b.dataset.k = k; b.dataset.i = 0; b.title = tr('No flag|Sin bandera'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', !a[k]); b.onclick = () => poner(k, 0); d.append(b);
+      }
       (colores || MUESTRAS[k] || PARTES[k]).forEach((v, i) => {
-        if (i < desde || i >= hasta) return; const b = document.createElement('button'); b.dataset.clave = k + i; b.dataset.k = k; b.dataset.i = i; b.setAttribute('aria-pressed', a[k] === i); b.onclick = () => poner(k, i);
+        if (i < desde || i >= hasta) return; const b = document.createElement('button'); b.dataset.clave = k + i; b.dataset.k = k; b.dataset.i = i; b.setAttribute('aria-pressed', a[k] === i); b.onclick = () => poner(k, LUCE.includes(k) && a[k] === i ? 0 : i); // tocar un efecto puesto lo saca
         if (colores) { b.style.setProperty('--c', v); b.setAttribute('aria-label', `${tr(titulo)}, color ${i + 1}`); } else if (bandera) { const c = document.createElement('canvas'); c.width = 132; c.height = 88; dibujar(i - ORGULLO, c.getContext('2d'), 132, 88); b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
         else if (!MUESTRAS[k]) { const c = document.createElement('canvas'); c.width = c.height = T; c.dataset.k = k; c.dataset.i = i; b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
         if (tienda.cerrado(k, i)) { b.classList.add('cerrado'); b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('not bought yet|sin comprar')}`); } d.append(b);
