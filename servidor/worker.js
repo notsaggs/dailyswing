@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { mundoDe, temaDe, numeroDia, fechaDe, partes, comienza, clavesDe, CON_SEMILLA, DIA } from '../juego/src/mapa.js';
 import { TEMAS, NOMBRES } from '../juego/src/temas.js';
 import { repetir } from '../juego/src/repeticion.js';
-import { sanear } from '../juego/src/aspecto.js';
+import { sanear, estiloNombre } from '../juego/src/aspecto.js';
 import { limpiarNombre, nombreFeo, inventarNombre, limpiarMensaje, claveNombre, LARGO_NOMBRE } from '../juego/src/nombre.js';
 
 const GRUPO = 12, MAX_TOTAL = 600, MAX_POR_IP = 16, MAX_TEXTO = 400_000, GRACIA = 10 * 60e3, GUARDA_NOMBRE = 60 * DIA;
@@ -178,7 +178,7 @@ export class Mundo extends DurableObject {
     const x = typeof texto === 'string' ? limpiarMensaje(texto) : ''; if (!x) return;
     const a = Date.now(), c = this.charla.get(ws) || { f: 3, a: a, x: '', cuando: 0 }; c.f = Math.min(3, c.f + (a - c.a) / 2000); c.a = a; this.charla.set(ws, c);
     if (c.f < 1 || c.x === x && a - c.cuando < 15e3) return this.mandar(ws, { t: 'freno' });
-    c.f--; c.x = x; c.cuando = a; const m = { t: 'chat', n: d.n, nombre: d.nombre, x, c: todos ? 1 : 0 };
+    c.f--; c.x = x; c.cuando = a; const m = { t: 'chat', n: d.n, nombre: d.nombre, e: estiloNombre(d.aspecto), x, c: todos ? 1 : 0 };
     if (todos) { const s = JSON.stringify(m); for (const w of this.gente.keys()) if (w !== ws) this.mandar(w, s); } else this.avisar(d.g, ws, m); this.mandar(ws, { ...m, yo: 1 });
   }
 
@@ -223,14 +223,14 @@ export class Mundo extends DurableObject {
   contarPartida(s) {
     const p = this.partidas.get(s), sala = this.enSala(s), hay = this.presentes(s), a = Date.now(), ids = p ? Object.keys(p.jug) : [];
     const jefe = this.manda(s), m = { t: 'partida', gente: hay.size, elegidas: this.salas.get(s)?.rondas ?? RONDAS, publica: esPublica(s) || undefined, nueva: this.seReinicia(s) || undefined, unico: !!(p && p.fase !== 'fin' ? p.unico : this.salas.get(s)?.unico), jefe: [...sala.values()].find((d) => d.id === jefe)?.nombre };
-    if (p) Object.assign(m, { r: p.r, rondas: p.rondas ?? RONDAS, limite: LIMITE, mapa: p.mapa, fase: p.fase, faltan: p.hasta - a, salida: p.salida - a, queda: p.fin - a, jugadores: ids.map((id) => ({ nombre: p.jug[id].nombre, tics: p.jug[id].tics, aca: hay.has(id), listo: p.listos.includes(id), nc: p.jug[id].nc })) });
+    if (p) Object.assign(m, { r: p.r, rondas: p.rondas ?? RONDAS, limite: LIMITE, mapa: p.mapa, fase: p.fase, faltan: p.hasta - a, salida: p.salida - a, queda: p.fin - a, jugadores: ids.map((id) => ({ nombre: p.jug[id].nombre, e: p.jug[id].e, tics: p.jug[id].tics, aca: hay.has(id), listo: p.listos.includes(id), nc: p.jug[id].nc })) });
     for (const [ws, d] of sala) this.mandar(ws, { ...m, yo: ids.indexOf(d.id), manda: d.id === jefe });
   }
   empezarPartida(d) {
     const s = salaDe(d), p = this.partidas.get(s); if (!s || esPublica(s) || p && p.fase !== 'fin' || this.presentes(s).size < 2) return; this.arrancar(s);
   }
   arrancar(s) {
-    const jug = {}; for (const x of this.enSala(s).values()) if (Object.keys(jug).length < MAX_JUGADORES) jug[x.id] = { nombre: x.nombre, tics: [] };
+    const jug = {}; for (const x of this.enSala(s).values()) if (Object.keys(jug).length < MAX_JUGADORES) jug[x.id] = { nombre: x.nombre, e: estiloNombre(x.aspecto), tics: [] };
     const temas = [...NOMBRES]; for (let i = temas.length - 1; i > 0; i--) { const j = alAzar(i + 1); [temas[i], temas[j]] = [temas[j], temas[i]]; } // todas las temáticas antes de repetir una
     this.partidas.set(s, { temas, jug, rondas: esPublica(s) ? RONDAS_PUBLICAS : this.salas.get(s)?.rondas ?? RONDAS, unico: this.salas.get(s)?.unico ?? 0 }); this.nuevaRonda(s, 0);
   }
@@ -240,15 +240,15 @@ export class Mundo extends DurableObject {
   }
   // Quien entra con la partida empezada juega desde la ronda actual, con el tiempo máximo en las que se perdió
   llego(d) {
-    const s = salaDe(d), p = this.partidas.get(s);
+    const s = salaDe(d), p = this.partidas.get(s), e = estiloNombre(d.aspecto);
     if (esPublica(s)) {
       if (!p || !p.jug[d.id] && this.presentes(s).size < 2) return this.arrancar(s); // no hay nadie corriendo: empieza ahora
-      if (p.jug[d.id]) p.jug[d.id].nombre = d.nombre; else if (p.fase !== 'fin') { const aTiempo = p.r === 0 && p.fase === 'carga'; p.jug[d.id] = { nombre: d.nombre, tics: Array(p.fase === 'tabla' ? p.r + 1 : p.r).fill(LIMITE), nc: aTiempo ? undefined : 1 }; }
+      if (p.jug[d.id]) Object.assign(p.jug[d.id], { nombre: d.nombre, e }); else if (p.fase !== 'fin') { const aTiempo = p.r === 0 && p.fase === 'carga'; p.jug[d.id] = { nombre: d.nombre, e, tics: Array(p.fase === 'tabla' ? p.r + 1 : p.r).fill(LIMITE), nc: aTiempo ? undefined : 1 }; }
       if (p.fase === 'carga' && this.seReinicia(s)) return this.arrancar(s); // nadie corre todavía: no hace falta esperar
       return this.guardarPartida(s);
     }
     this.sala(s, d.id); if (!p) return this.contarPartida(s);
-    if (p.jug[d.id]) p.jug[d.id].nombre = d.nombre; else if (p.fase !== 'fin' && Object.keys(p.jug).length < MAX_JUGADORES) p.jug[d.id] = { nombre: d.nombre, tics: Array(p.fase === 'tabla' ? p.r + 1 : p.r).fill(LIMITE) };
+    if (p.jug[d.id]) Object.assign(p.jug[d.id], { nombre: d.nombre, e }); else if (p.fase !== 'fin' && Object.keys(p.jug).length < MAX_JUGADORES) p.jug[d.id] = { nombre: d.nombre, e, tics: Array(p.fase === 'tabla' ? p.r + 1 : p.r).fill(LIMITE) };
     this.guardarPartida(s);
   }
   salio(s) {
@@ -311,7 +311,7 @@ export class Mundo extends DurableObject {
   // Global del día: primero quien completó más mapas y, si empatan, quien suma menos tiempo
   global(dia) {
     let t = this.dias.get(dia); if (t) return t; const quien = new Map();
-    for (const k of clavesDe(dia)) for (const x of this.tabla(k)) { const y = quien.get(x.id) || { id: x.id, tics: 0, hechos: 0, cuando: 0 }; y.nombre = x.nombre; y.tics += x.tics; y.hechos++; y.cuando = Math.max(y.cuando, x.cuando); quien.set(x.id, y); }
+    for (const k of clavesDe(dia)) for (const x of this.tabla(k)) { const y = quien.get(x.id) || { id: x.id, tics: 0, hechos: 0, cuando: 0 }; y.nombre = x.nombre; y.e = estiloNombre(x.aspecto); y.tics += x.tics; y.hechos++; y.cuando = Math.max(y.cuando, x.cuando); quien.set(x.id, y); }
     t = [...quien.values()].sort((a, b) => b.hechos - a.hechos || a.tics - b.tics || a.cuando - b.cuando);
     if (this.dias.size > 3) this.dias.clear(); this.dias.set(dia, t); return t;
   }
@@ -320,8 +320,8 @@ export class Mundo extends DurableObject {
   ranking(d, mapa) {
     if (!this.mapaVale(mapa)) return { t: 'ranking', mapa, top: [], total: 0, conectados: this.personas(), publicas: this.enPublicas() };
     const t = this.tabla(mapa), i = t.findIndex((x) => x.id === d.id), g = this.global(partes(mapa).dia), j = g.findIndex((x) => x.id === d.id);
-    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => [x.nombre, x.tics]), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.personas(), publicas: this.enPublicas(),
-      dia: { top: g.slice(0, 10).map((x) => [x.nombre, x.tics, x.hechos]), puesto: j + 1, tics: g[j]?.tics, hechos: g[j]?.hechos, total: g.length } };
+    return { t: 'ranking', mapa, top: t.slice(0, 10).map((x) => { const e = estiloNombre(x.aspecto); return e ? [x.nombre, x.tics, 0, e] : [x.nombre, x.tics]; }), puesto: i + 1, tics: t[i]?.tics, total: t.length, conectados: this.personas(), publicas: this.enPublicas(),
+      dia: { top: g.slice(0, 10).map((x) => (x.e ? [x.nombre, x.tics, x.hechos, x.e] : [x.nombre, x.tics, x.hechos])), puesto: j + 1, tics: g[j]?.tics, hechos: g[j]?.hechos, total: g.length } };
   }
   // Quiénes están conectados y dónde, con su mejor tiempo en ese mapa y lo que llevan en el día. Primero los del mismo mapa.
   // Los de salas privadas solo se ven entre ellos; a los demás se les dice cuántos son
@@ -329,7 +329,7 @@ export class Mundo extends DurableObject {
     const s = salaDe(d), vale = this.mapaVale(mapa), de = (l) => new Map(l.map((x) => [x.id, x])), t = de(vale ? this.tabla(mapa) : []), g = de(vale ? this.global(partes(mapa).dia) : []), vistos = new Map();
     const aca = mapaDe(d), hoy = fechaDe(Date.now()), otros = new Set(), cual = (k) => { const p = partes(k); return p?.dia === hoy ? p.n : 0; };
     for (const x of this.gente.values()) if (salaDe(x) === s) { if (!vistos.has(x.id) || x === d) vistos.set(x.id, x); } else if (salaDe(x) && !esPublica(salaDe(x))) otros.add(x.id);
-    const l = [...vistos.values()].map((x) => ({ n: x.n, nombre: x.nombre, aca: mapaDe(x) === aca, m: cual(mapaDe(x)), c: x.c, tics: t.get(x.id)?.tics, hechos: g.get(x.id)?.hechos, suma: g.get(x.id)?.tics, yo: x === d || undefined }))
+    const l = [...vistos.values()].map((x) => ({ n: x.n, nombre: x.nombre, e: estiloNombre(x.aspecto), aca: mapaDe(x) === aca, m: cual(mapaDe(x)), c: x.c, tics: t.get(x.id)?.tics, hechos: g.get(x.id)?.hechos, suma: g.get(x.id)?.tics, yo: x === d || undefined }))
       .sort((a, b) => b.aca - a.aca || (a.tics ?? 1e9) - (b.tics ?? 1e9) || (b.hechos ?? 0) - (a.hechos ?? 0));
     this.mandar(ws, { t: 'quienes', mapa, total: l.length, salas: s ? 0 : otros.size, publicas: s ? 0 : this.enPublicas(), lista: l.filter((x, i) => i < 24 || x.yo) });
   }

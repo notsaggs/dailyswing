@@ -28,7 +28,7 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
   - `src/partida.js`: partidas de varias rondas entre amigos. `src/conectados.js`: lista de jugadores (Tab).
   - `src/idioma.js`: inglés por defecto y español. Los textos van como `'English|Español'`.
   - `src/barrio.js`: luz, casas, aros y niveles de gráficos (`NIVELES`). `src/nubes.js`: nubes. `src/efectos.js`: brillo, desenfoque y color.
-  - `src/personaje.js`: personaje. `src/aspecto.js`: opciones del vestuario. `src/vestuario.js`: su panel.
+  - `src/personaje.js`: personaje. `src/aspecto.js`: opciones del vestuario. `src/vestuario.js`: su panel. `src/rotulo.js`: el nombre con su letra, color, borde y animación.
   - `src/main.js`: controles, cámara e interfaz. `src/sonido.js`: sonidos.
 - `servidor/worker.js`: ranking y salas en vivo (Cloudflare). Vuelve a simular cada carrera antes de aceptarla. `wrangler.jsonc`: su configuración.
 - `pruebas/enlinea.mjs`: prueba la parte en línea. `pruebas/acompanar.mjs`: jugadores simulados para ver el multijugador.
@@ -39,4 +39,4 @@ El mensaje diario de Discord sale a las 00:11 UTC y usa el secreto `DISCORD_WEBH
 
 Cambiar `sim.js`, `mapa.js` o `temas.js` cambia los mapas: publícalo todo junto, porque las carreras ya guardadas de ese día dejan de coincidir. `pruebas/mapas.mjs` avisa si cambia la temática del primer mapa. Cada mapa diario tiene un solo recorrido, y `pruebas/mapas.mjs` falla si alguno no se puede terminar.
 
-Three.js (MIT) y las fuentes Chango y Sofia Sans (OFL) incluyen su licencia en su carpeta.
+Three.js (MIT) y las fuentes Chango, Sofia Sans, Grandstander, Bungee, Oleo Script y Jersey 10 (OFL) incluyen su licencia en su carpeta.

@@ -83,6 +83,10 @@ assert.equal((await saluda(n1, u + 'b')).nombre, u + 'b'); assert.equal((await s
 const feo = await conectar('Hitl3r'); assert(!/hitl/i.test((await feo.espera('sala')).nombre));
 
 // Grupos de 12, y corte a quien inunda
+// Estilo del nombre: llega a los demás, al chat y a la lista; lo que no existe se ignora y el de siempre no ocupa nada
+const e1 = await conectar('Estilo', { sala: 'estilos', aspecto: { nletra: 2, ncolor: 4, nborde: 99, nanima: 5 } }), e2 = await conectar('Comun', { sala: 'estilos' }); await e1.espera('sala'); r = await e2.espera('sala');
+assert.deepEqual(['nletra', 'ncolor', 'nborde', 'nanima'].map((k) => r.gente[0].aspecto[k]), [2, 4, 0, 5]); e1.manda({ t: 'chat', x: 'hola' }); assert.deepEqual((await e2.espera('chat')).e, [2, 4, 0, 5]); assert.deepEqual((await e1.espera('chat')).e, [2, 4, 0, 5]); e2.manda({ t: 'chat', x: 'buenas' }); assert.equal((await e1.espera('chat')).e, undefined);
+e2.manda({ t: 'quienes', mapa }); assert.deepEqual((await e2.espera('quienes')).lista.map((x) => x.e ?? 0).sort(), [0, [2, 4, 0, 5]].sort()); e1.ws.close(); e2.ws.close();
 const muchos = await Promise.all(Array.from({ length: 9 }, (_, i) => conectar('J' + i))); const cuantos = await Promise.all(muchos.map(async (j) => (await j.espera('sala')).gente.length)); assert(Math.max(...cuantos) <= 11);
 const cerro = new Promise((ok) => (muchos[0].ws.onclose = (ev) => ok(ev.code))); for (let i = 0; i < 400; i++) muchos[0].manda({ t: 'm', e: 1, q: [] }); assert.equal(await cerro, 1008);
 b.ws.close(); await a.espera('sale');

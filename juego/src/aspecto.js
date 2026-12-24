@@ -3,6 +3,12 @@ export const PIELES = ['#ffe0c7', '#f7c9a0', '#e8ad7c', '#cf8f5c', '#a86c40', '#
 export const PELOS = ['#2a1b18', '#5b3420', '#9a5a2b', '#d99a3a', '#f6d66b', '#d9482b', '#f2eee6', '#ff7fb0', '#3f8cff', '#39c08a'];
 export const TELAS = ['#ef4030', '#ff8a1f', '#ffc928', '#36b35f', '#12a5a0', '#2f7df0', '#27398f', '#8a4fe0', '#ff6fa8', '#fff6e6', '#8b93a8', '#23212f'];
 
+// El nombre: tintas claras y bordes oscuros, para que cualquier combinación se lea
+export const TINTAS = ['#ffffff', '#ffd23f', '#ffab5e', '#ff9c94', '#ff9fd0', '#d5b3ff', '#9cc4ff', '#6fe3f2', '#7df0b0', '#c9f25c'];
+export const BORDES = ['#10214a', '#0b0b12', '#5e0f1c', '#5a2508', '#0d4327', '#0a4550', '#123a94', '#46167e', '#6d0f52'];
+export const LETRAS = ['Classic|Clásica', 'Block|Bloque', 'Comic|Historieta', 'Street|Cartel', 'Brush|Pincel', 'Pixel|Píxel'];
+export const ANIMACIONES = ['Still|Quieto', 'Wave|Ola', 'Hop|Saltitos', 'Swing|Hamaca', 'Shine|Brillo', 'Rainbow|Arcoíris'];
+
 export const PARTES = {
   prenda: ['Number tee|Con número', 'Striped tee|A rayas', 'Hoodie|Buzo', 'Jacket|Campera'],
   ojos: ['Dots|Puntos', 'Shiny|Brillantes', 'Round|Redondos', 'Sleepy|Con sueño', 'Angry|Enojados', 'Happy|Contentos', 'Wink|Guiño', 'Dizzy|Mareados'],
@@ -12,21 +18,23 @@ export const PARTES = {
   cabeza: ['None|Nada', 'Cap|Gorra', 'Headband|Vincha', 'Ears|Orejas', 'Halo|Aureola', 'Crown|Corona', 'Helmet|Casco'],
   espalda: ['None|Nada', 'Scarf|Bufanda', 'Cape|Capa', 'Wings|Alas', 'Backpack|Mochila'],
 };
-const LARGO = { piel: PIELES.length, pelo: PELOS.length, remera: TELAS.length, short: TELAS.length, zapas: TELAS.length, tono: TELAS.length, numero: 100, ...Object.fromEntries(Object.entries(PARTES).map(([k, v]) => [k, v.length])) };
-const INICIAL = { piel: 1, ojos: 0, boca: 1, corte: 1, pelo: 1, prenda: 0, remera: 0, short: 6, zapas: 9, numero: 7, cara: 0, cabeza: 0, espalda: 1, tono: 2 };
+const LARGO = { piel: PIELES.length, pelo: PELOS.length, remera: TELAS.length, short: TELAS.length, zapas: TELAS.length, tono: TELAS.length, numero: 100, nletra: LETRAS.length, ncolor: TINTAS.length, nborde: BORDES.length, nanima: ANIMACIONES.length, ...Object.fromEntries(Object.entries(PARTES).map(([k, v]) => [k, v.length])) };
+const INICIAL = { piel: 1, ojos: 0, boca: 1, corte: 1, pelo: 1, prenda: 0, remera: 0, short: 6, zapas: 9, numero: 7, cara: 0, cabeza: 0, espalda: 1, tono: 2, nletra: 0, ncolor: 0, nborde: 0, nanima: 0 };
 
 export function sanear(a) {
   const s = { ...INICIAL };
   for (const k in LARGO) if (Number.isInteger(a?.[k]) && a[k] >= 0 && a[k] < LARGO[k]) s[k] = a[k];
   return s;
 }
+// Lo que se manda junto a un nombre en tablas y chat; nada si no lo cambió
+export const estiloNombre = (a) => { const e = [a?.nletra ?? 0, a?.ncolor ?? 0, a?.nborde ?? 0, a?.nanima ?? 0]; return e.some((x) => x) ? e : undefined; };
 export function cargar() { try { return sanear(JSON.parse(localStorage.getItem('colgado:aspecto'))); } catch { return sanear(); } }
 export function guardar(a) { try { localStorage.setItem('colgado:aspecto', JSON.stringify(a)); } catch {} }
 export function alAzar() {
   const a = {}; for (const k in LARGO) a[k] = Math.floor(Math.random() * LARGO[k]);
   // Más natural: pocas pieles de fantasía, y no siempre con accesorios
   if (Math.random() < 0.8) a.piel = Math.floor(Math.random() * 7);
-  for (const k of ['cara', 'cabeza']) if (Math.random() < 0.5) a[k] = 0;
+  for (const k of ['cara', 'cabeza', 'nletra', 'nanima']) if (Math.random() < 0.5) a[k] = 0;
   if (a.short === a.remera) a.short = (a.short + 5) % TELAS.length;
   return a;
 }

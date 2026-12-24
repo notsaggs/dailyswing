@@ -1,5 +1,6 @@
 // Lista de jugadores conectados con sus tiempos: se ve al mantener Tab en carrera, y en la pestaña del ranking.
 import { T, segundos } from './idioma.js';
+import { ponerNombre } from './rotulo.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -11,7 +12,7 @@ export function crearConectados(red, { mapas, afk, partida }) {
     lista.textContent = ''; if (!ultimo) return;
     for (const j of ultimo.lista) {
       const li = document.createElement('li'); if (j.yo) li.className = 'yo';
-      const nombre = document.createElement('span'); nombre.textContent = j.nombre; const d = donde(j); if (d) nombre.append(Object.assign(document.createElement('i'), { textContent: d }));
+      const nombre = document.createElement('span'); ponerNombre(nombre, j.nombre, j.e); const d = donde(j); if (d) nombre.append(Object.assign(document.createElement('i'), { textContent: d }));
       li.append(nombre); for (const x of [j.tics ? segundos(j.tics / 120) : '', j.hechos ? `${j.hechos}/${mapas}  ${segundos(j.suma / 120)}` : '']) li.appendChild(document.createElement('span')).textContent = x;
       lista.append(li);
     }

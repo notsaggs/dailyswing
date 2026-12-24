@@ -1,4 +1,8 @@
 @font-face { font-family: Chango; src: url(fuentes/chango.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Grandstander; src: url(fuentes/grandstander.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Bungee; src: url(fuentes/bungee.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Oleo; src: url(fuentes/oleo.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: Jersey; src: url(fuentes/jersey.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: Sofia; src: url(fuentes/sofia.woff2) format("woff2"); font-weight: 1 1000; font-display: swap; }
 
 /* Chapa esmaltada de cartel de calle */
@@ -307,3 +311,21 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat), .canal { pointer-
 @media (max-aspect-ratio: 1/1) and (min-width: 600.1px) { #menu .fila { flex-wrap: nowrap; } #menu .fila .boton { font-size: 21px; padding-inline: 17px; } #menu .fila #jugar { padding-inline: 32px; } }
 @media (max-width: 999.9px) and (max-height: 960px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada, .con-sala #sala-reglas { display: none; } }
 @media (max-height: 380px) and (max-width: 700px) { #menu .teclas { display: none; } }
+
+/* El nombre con estilo propio: el borde siempre oscuro y el movimiento corto, para que se lea en cualquier fondo */
+.nom { color: var(--nc); -webkit-text-stroke: .25em var(--nb); paint-order: stroke fill; font-style: normal; font-weight: 750; padding-inline: .1em; white-space: pre; }
+.nom.l1 { font-family: Chango, Sofia, sans-serif; font-weight: 400; font-size: .84em; } .nom.l2 { font-family: Grandstander, Sofia, sans-serif; font-weight: 800; } .nom.l3 { font-family: Bungee, Sofia, sans-serif; font-weight: 400; font-size: .86em; } .nom.l4 { font-family: Oleo, Sofia, sans-serif; font-weight: 700; font-size: 1.12em; } .nom.l5 { font-family: Jersey, Sofia, sans-serif; font-weight: 400; font-size: 1.24em; }
+.nom.l5 { -webkit-text-stroke-width: .18em; } .nom em { font-style: normal; }
+li .nom, p .nom { line-height: 0; } /* una letra más grande no agranda el renglón */ #puestos.gente :is(.l1, .l3) { font: inherit; } /* ahí las anchas no entran */
+.nom:is(.a1, .a2, .a3) { display: inline-block; } .nom.a1 em, .nom.a2 em { display: inline-block; letter-spacing: .03em; animation: ola 1.7s ease-in-out calc(var(--i) * .11s - 4s) infinite; } .nom.a2 em { animation: salto 2.6s calc(var(--i) * .07s - 3s) infinite; }
+.nom.a3 { transform-origin: 50% -90%; animation: hamaca 2.6s ease-in-out infinite; } .nom.a4 em { animation: brillo 2.8s linear calc(var(--i) * .07s - 3s) infinite; } .nom.a5 em { animation: arcoiris 4.5s linear calc(var(--i) * -.32s) infinite; }
+@keyframes ola { 0%, 100% { transform: translateY(.07em); } 50% { transform: translateY(-.13em); } }
+@keyframes salto { 0%, 24%, 100% { transform: none; } 11% { transform: translateY(-.26em); } }
+@keyframes hamaca { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes brillo { 0%, 22%, 100% { color: var(--nc); } 11% { color: var(--nd, #fff); } }
+@keyframes arcoiris { 0%, 100% { color: #ffd23f; } 17% { color: #ffab5e; } 34% { color: #ff9fd0; } 51% { color: #d5b3ff; } 68% { color: #6fe3f2; } 85% { color: #7df0b0; } }
+.quietos .nom, .quietos .nom em { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .nom, .nom em { animation: none !important; } }
+[data-estado=vestuario] #nombres { display: block; }
+.letreros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; } .letreros button { min-width: 0; min-height: 48px; padding: 8px 4px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .26); color: #fff; font: 750 20px/1.2 Sofia, sans-serif; overflow: hidden; cursor: pointer; } .letreros button:hover { background: rgb(255 255 255 / .42); } .letreros [aria-pressed=true] { background: rgb(255 255 255 / .42); box-shadow: 0 0 0 4px var(--amarillo); }
+@media (min-aspect-ratio: 1/1) { .colores.finos { gap: 8px; } .colores.finos button { width: 34px; height: 34px; } } /* las diez tintas en una fila */

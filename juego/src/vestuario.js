@@ -1,14 +1,16 @@
 // Panel del vestuario: solapas, muestras de color y miniaturas hechas con el propio personaje.
 import * as THREE from 'three';
-import { PIELES, PELOS, TELAS, PARTES, cargar, guardar, alAzar } from './aspecto.js';
+import { PIELES, PELOS, TELAS, TINTAS, BORDES, LETRAS, ANIMACIONES, PARTES, cargar, guardar, alAzar } from './aspecto.js';
 import { crearPersonaje } from './personaje.js';
 import { T as tr } from './idioma.js';
+import { ponerNombre, ARCOIRIS } from './rotulo.js';
 
 const SOLAPAS = [
   ['Face|Cara', [['Skin|Piel', 'piel', PIELES], ['Eyes|Ojos', 'ojos'], ['Mouth|Boca', 'boca'], ['Detail|Detalle', 'cara']]],
   ['Hair|Pelo', [['Style|Corte', 'corte'], ['Color', 'pelo', PELOS]]],
   ['Outfit|Ropa', [['Top|Arriba', 'prenda'], ['Number|Número', 'numero'], ['Top color|Color de arriba', 'remera', TELAS], ['Shorts|Short', 'short', TELAS], ['Shoes|Zapatillas', 'zapas', TELAS]]],
   ['Extras', [['Head|En la cabeza', 'cabeza'], ['Back|En la espalda', 'espalda'], ['Color', 'tono', TELAS]]],
+  ['Name|Nombre', [['Font|Letra', 'nletra'], ['Color', 'ncolor', TINTAS], ['Outline|Borde', 'nborde', BORDES], ['Animation|Animación', 'nanima']]],
 ];
 
 export function crearVestuario(render, raiz, alCambiar) {
@@ -38,10 +40,16 @@ export function crearVestuario(render, raiz, alCambiar) {
   // Las miniaturas se hacen de a pocas por cuadro, para que elegir sea instantáneo
   function hacer() { const hasta = performance.now() + 9; while (cola.length && performance.now() < hasta) { const [c, k, i] = cola.shift(); miniatura(c, { ...a, [k]: i, ...(k === 'corte' ? { cabeza: 0 } : {}) }, k); } turno = cola.length ? requestAnimationFrame(hacer) : 0; }
   function refrescar(salvo) { cola = [...cuerpo.querySelectorAll('canvas')].map((c) => [c, c.dataset.k, Number(c.dataset.i)]).filter(([, k]) => k !== salvo); if (!turno && cola.length) turno = requestAnimationFrame(hacer); }
+  // Las letras y animaciones se eligen viéndolas, con el color y el borde puestos
+  const MUESTRAS = { nletra: LETRAS, nanima: ANIMACIONES };
+  function muestras() {
+    for (const b of cuerpo.querySelectorAll('.letreros button')) { const k = b.dataset.k, i = Number(b.dataset.i); ponerNombre(b, tr(MUESTRAS[k][i]), [k === 'nletra' ? i : a.nletra, a.ncolor, a.nborde, k === 'nanima' ? i : a.nanima === ARCOIRIS ? ARCOIRIS : 0], k === 'nanima'); }
+    const c = cuerpo.querySelector('[data-k=ncolor]'); if (c) c.closest('fieldset').hidden = a.nanima === ARCOIRIS; // el arcoíris ya trae sus colores
+  }
   function cambiar(n, salvo) {
     a = n; guardar(a); alCambiar(a);
     cuerpo.querySelectorAll('[data-k]:not(canvas)').forEach((b) => b.setAttribute('aria-pressed', a[b.dataset.k] === Number(b.dataset.i))); const n1 = cuerpo.querySelector('.numero input'); if (n1) { n1.value = a.numero; n1.closest('fieldset').hidden = a.prenda !== 0; }
-    refrescar(salvo);
+    muestras(); refrescar(salvo);
   }
   const poner = (k, v) => cambiar({ ...a, [k]: v }, k);
   function pintar() {
@@ -56,16 +64,16 @@ export function crearVestuario(render, raiz, alCambiar) {
         const paso = (t, s, nombre) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', nombre); b.dataset.clave = 'n' + s; b.onclick = () => poner('numero', (a.numero + s + 100) % 100); return b; };
         d.append(paso('−', -1, tr('Previous number|Número anterior')), n, paso('+', 1, tr('Next number|Número siguiente'))); return f;
       }
-      d.className = colores ? 'colores' : 'piezas';
-      (colores || PARTES[k]).forEach((v, i) => {
+      d.className = colores ? (k[0] === 'n' ? 'colores finos' : 'colores') : MUESTRAS[k] ? 'letreros' : 'piezas';
+      (colores || MUESTRAS[k] || PARTES[k]).forEach((v, i) => {
         const b = document.createElement('button'); b.dataset.clave = k + i; b.dataset.k = k; b.dataset.i = i; b.setAttribute('aria-pressed', a[k] === i); b.onclick = () => poner(k, i);
-        if (colores) { b.style.setProperty('--c', v); b.setAttribute('aria-label', `${tr(titulo)}, color ${i + 1}`); } else { const c = document.createElement('canvas'); c.width = c.height = T; c.dataset.k = k; c.dataset.i = i; b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
+        if (colores) { b.style.setProperty('--c', v); b.setAttribute('aria-label', `${tr(titulo)}, color ${i + 1}`); } else if (!MUESTRAS[k]) { const c = document.createElement('canvas'); c.width = c.height = T; c.dataset.k = k; c.dataset.i = i; b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
         d.append(b);
       });
       return f;
     }));
-    refrescar(); cuerpo.scrollTop = alto; if (foco) raiz.querySelector(`[data-clave="${foco}"]`)?.focus({ preventScroll: true });
+    muestras(); refrescar(); cuerpo.scrollTop = alto; if (foco) raiz.querySelector(`[data-clave="${foco}"]`)?.focus({ preventScroll: true });
   }
   raiz.querySelector('#azar').onclick = () => { cambiar(alAzar()); };
-  return { abrir: pintar, aspecto: () => a };
+  return { abrir: pintar, aspecto: () => a, enNombre: () => solapa === SOLAPAS.length - 1 };
 }

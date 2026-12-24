@@ -1,6 +1,7 @@
 // Chat con dos canales: el del mapa (o la sala) y el global, con todos los conectados. Se ve y se escribe en uno a la vez.
 // El servidor limpia y reenvía; no se guarda nada.
 import { T } from './idioma.js';
+import { ponerNombre } from './rotulo.js';
 
 const MAX = 6, DURA = 9000; // líneas a la vista, y cuánto se ven durante la carrera
 export function crearChat(raiz, { enviar, solo, enCarrera, enSala }) {
@@ -17,10 +18,10 @@ export function crearChat(raiz, { enviar, solo, enCarrera, enSala }) {
   }
   function elegir(c) { canal = c; nuevos[c] = 0; if (!enSala()) try { localStorage.setItem('colgado:canal', c ? 'global' : 'mapa'); } catch {} pintar(); }
 
-  function agregar(n, nombre, texto, c = canal) {
+  function agregar(n, nombre, texto, c = canal, estilo) {
     const p = document.createElement('p'); p.n = n;
     if (nombre) {
-      const b = document.createElement(n ? 'button' : 'b'); b.textContent = nombre; p.append(b, ' ');
+      const b = document.createElement(n ? 'button' : 'b'); ponerNombre(b, nombre, estilo); p.append(b, ' ');
       if (n) { b.setAttribute('aria-label', `${T('Mute|Silenciar a')} ${nombre}`); b.onclick = () => callar(n, nombre); }
     }
     p.append(texto); canales[c].push(p); while (canales[c].length > MAX) canales[c].shift(); if (c !== canal) nuevos[c] = Math.min(99, nuevos[c] + 1);
@@ -44,7 +45,7 @@ export function crearChat(raiz, { enviar, solo, enCarrera, enSala }) {
   return {
     abrir, cerrar, abierto: () => abierto, activo: () => activo,
     activar(s) { activo = s; raiz.hidden = !s; if (!s) cerrar(); try { localStorage.setItem('colgado:chat', s ? 'si' : 'no'); } catch {} },
-    llego(o) { if (activo && !callados.has(o.n)) agregar(o.yo ? 0 : o.n, o.nombre, o.x, o.c ? 1 : 0); }, pintar,
+    llego(o) { if (activo && !callados.has(o.n)) agregar(o.yo ? 0 : o.n, o.nombre, o.x, o.c ? 1 : 0, o.e); }, pintar,
     freno() { agregar(0, '', T('Too fast: wait a moment|Muy rápido: espera un momento')); },
   };
 }

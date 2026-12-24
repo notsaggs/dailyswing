@@ -67,4 +67,4 @@ If you enjoy it, you can [support me on Ko-fi](https://ko-fi.com/notsag).
 
 ## License
 
-[MIT](LICENSE). Three.js (MIT) and the Chango and Sofia Sans fonts (OFL) keep their own licenses, included next to their files.
+[MIT](LICENSE). Three.js (MIT) and the Chango, Sofia Sans, Grandstander, Bungee, Oleo Script and Jersey 10 fonts (OFL) keep their own licenses, included next to their files.

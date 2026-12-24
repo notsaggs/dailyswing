@@ -4,6 +4,7 @@
 // Al llegar a la meta se vuelve a la tabla, y desde ahí se elige otro intento (si la sala los permite) o mirar a los que siguen corriendo.
 // El servidor lleva la cuenta y manda la partida entera en cada cambio; acá se muestra y se sigue el paso.
 import { T, segundos } from './idioma.js';
+import { ponerNombre } from './rotulo.js';
 import { TEMAS } from './temas.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +24,7 @@ export function crearPartida(red, juego) {
     tabla().forEach((j, i) => {
       const li = document.createElement('li'), t = j.tics[p.r], esta = t !== undefined ? segundos(t / 120) : p.fase === 'carga' ? (!j.aca ? '' : j.listo ? T('Ready|Listo') : T('Loading|Cargando')) : p.fase === 'corre' && j.aca ? T('Racing|Corriendo') : '';
       if (j === yo()) li.className = 'yo'; if (!j.aca) li.classList.add('fuera'); if (!j.aca) li.title = T('Left the room|Salió de la sala');
-      for (const x of [j.nc ? '' : i + 1, j.nombre, esta, j.nc ? T('Not ranked|No calificado') : segundos(total(j) / 120)]) li.appendChild(document.createElement('span')).textContent = x; lista.append(li);
+      for (const x of [j.nc ? '' : i + 1, j.nombre, esta, j.nc ? T('Not ranked|No calificado') : segundos(total(j) / 120)]) li.appendChild(document.createElement('span')).textContent = x; if (j.e) ponerNombre(li.children[1], j.nombre, j.e); lista.append(li);
     });
     const mio = lista.querySelector('.yo'); if (mio) lista.scrollTop = mio.offsetTop + mio.offsetHeight - lista.offsetTop - lista.clientHeight;
   }

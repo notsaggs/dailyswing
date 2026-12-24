@@ -6,6 +6,8 @@ import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
 import { crearPersonaje } from './personaje.js';
 import { crearVestuario } from './vestuario.js';
+import { estiloNombre } from './aspecto.js';
+import { ponerNombre } from './rotulo.js';
 import { crearRed } from './red.js';
 import { crearFiltro } from './raton.js';
 import { crearRivales } from './rivales.js';
@@ -68,7 +70,7 @@ await Promise.all(['150px Chango', '18px Sofia'].map((f) => document.fonts.load(
 const yo = crearPersonaje(elenco);
 const fBot = crearPersonaje(elenco, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(elenco, { fantasma: '#ffffff' });
-const vestir = (a) => { yo.vestir(a); fMio.vestir(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
+let miEstilo; const vestir = (a) => { yo.vestir(a); fMio.vestir(a); miEstilo = estiloNombre(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
 const rivales = crearRivales(elenco, cam, $('nombres'), (p, t) => !!mundo.laseres && [0, 0.05, 0.1, 0.15, 0.2].some((a) => quema(mundo.laseres, p.x, p.y, p.z, t - a, 1.6)), (j) => { vista.barreras.explotar(j.p, j.v); vista.estallar(j.p, j.v, 90, '#ff7a3d', 20); const d = j.p.distanceTo(cam.position); if (d < 90) sonido.tocar.explota(0.5 * (1 - d / 90)); }); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
 
 let marca = marcaDe(fecha); const sabeJugar = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PREFIJO)); } catch { return false; } };
@@ -143,9 +145,9 @@ const ponerOjos = (c) => { $('ojos').hidden = !c; $('ojos').lastElementChild.tex
 let tNoticia; const noticia = (t) => { clearTimeout(tNoticia); $('noticia').textContent = t; tNoticia = setTimeout(() => ($('noticia').textContent = ''), 4000); };
 function pintarRanking() {
   partida.pintarSala(); const lista = $('puestos'), hay = red.lista() && diario && tabla?.mapa === fecha; lista.textContent = '';
-  const fila = (n, nombre, tics, yo, hechos) => { const li = document.createElement('li'); if (yo) li.className = 'yo'; for (const t of [n, nombre, ...(hechos ? [`${hechos}/${MAPAS}`] : []), seg(tics / 120)]) li.appendChild(document.createElement('span')).textContent = t; lista.append(li); };
+  const fila = (n, nombre, tics, yo, hechos, estilo) => { const li = document.createElement('li'); if (yo) li.className = 'yo'; for (const t of [n, nombre, ...(hechos ? [`${hechos}/${MAPAS}`] : []), seg(tics / 120)]) li.appendChild(document.createElement('span')).textContent = t; if (estilo) ponerNombre(li.children[1], nombre, estilo); lista.append(li); };
   const t = verDia ? tabla?.dia : tabla; lista.classList.toggle('dia', verDia && !verGente); lista.classList.toggle('gente', verGente); $('tabla-mapa').setAttribute('aria-pressed', !verDia && !verGente); $('tabla-dia').setAttribute('aria-pressed', verDia && !verGente); $('tabla-gente').setAttribute('aria-pressed', verGente);
-  if (verGente) { if (red.lista()) conectados.filas(lista); } else if (hay && t) { t.top.forEach(([n, s, h], i) => fila(i + 1, n, s, i + 1 === t.puesto, h)); if (t.puesto > 10) fila(t.puesto, red.nombre(), t.tics, true, t.hechos); }
+  if (verGente) { if (red.lista()) conectados.filas(lista); } else if (hay && t) { t.top.forEach(([n, s, h, e], i) => fila(i + 1, n, s, i + 1 === t.puesto, h, e)); if (t.puesto > 10) fila(t.puesto, red.nombre(), t.tics, true, t.hechos, miEstilo); }
   verMiFila();
   $('sin-puestos').textContent = !red.lista() ? T('Offline. You can still play: your time will be sent when you reconnect.|Sin conexión. Puedes jugar igual: tu tiempo se envía cuando vuelva.') : !diario ? T('Random maps are for practice and have no leaderboard.|Los mapas al azar son para practicar y no tienen ranking.') : verGente ? T('Best time on this map, and overall today.|Mejor tiempo en este mapa, y global de hoy.') : hay && verDia && t?.top.length ? T('Most maps finished first, then lowest total time.|Primero quien completó más mapas; después, el menor tiempo total.') : hay && !t?.top.length ? T('Nobody has finished yet. The first time could be yours.|Todavía no llegó nadie. La primera marca puede ser tuya.') : '';
   const aqui = rivales.cuantos() + 1; $('en-publica').textContent = tabla?.publicas || ''; $('ir-publica').title = tabla?.publicas ? T(`${tabla.publicas} playing now|${tabla.publicas} jugando ahora`) : ''; $('ir-publica').hidden = !!red.sala();
@@ -276,13 +278,13 @@ function carrerasParaVer() {
 }
 function verCarrera(o) {
   visto = { ...o, t: 0, hechos: 0, sin: 0, nuevo: true }; yo.ver(false); fBot.ver(false); avisarMiro(o.n || 0);
-  $('mira-nombre').textContent = o.nombre; $('mira-dato').textContent = '';
+  visto.estilo = o.n ? rivales.uno(o.n)?.e : undefined; ponerNombre($('mira-nombre'), o.nombre, visto.estilo); $('mira-dato').textContent = '';
   if (o.puesto) red.pedir('ver', { puesto: o.puesto }); else if (o.rastro) yo.vestir(vestuario.aspecto());
 }
 function llegoRepeticion(o) {
   if (estado !== 'mirar' || visto.puesto !== o.puesto || visto.rastro) return;
   if (!o.rastro) return pasarCarrera(1);
-  Object.assign(visto, { rastro: o.rastro, nombre: o.nombre, tics: o.tics, nuevo: true, sin: 0 }); $('mira-nombre').textContent = o.nombre; fBot.vestir(o.aspecto);
+  Object.assign(visto, { rastro: o.rastro, nombre: o.nombre, tics: o.tics, nuevo: true, sin: 0 }); visto.estilo = estiloNombre(o.aspecto); ponerNombre($('mira-nombre'), o.nombre, visto.estilo); fBot.vestir(o.aspecto);
 }
 function pasarCarrera(d, sola) {
   volverA = sola && visto.n ? visto.n : 0;
@@ -315,7 +317,7 @@ function mirarCuadro(dt) {
   if (visto.nuevo) { visto.nuevo = false; yaw = meta; foco.copy(pos); inclina = 0; figura().reset(pos); vista.cortar(); }
   yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2.6);
   const f = figura(); yo.ver(!visto.n && f === yo); fBot.ver(!visto.n && f === fBot); if (!visto.n) f.poner(pos, vel, gancho, h < 1, dt, reloj, { cam: cam.position });
-  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.puesto ? `${visto.nombre} (${T('ghost|fantasma')})` : visto.nombre, pos, f === fBot ? 'fantasma' : '');
+  camaraDetras(pos, yaw, -0.05, vel, gancho, dt); if (!visto.n) rivales.rotular('visto', visto.puesto ? `${visto.nombre} (${T('ghost|fantasma')})` : visto.nombre, pos, f === fBot ? 'fantasma' : '', visto.estilo);
   const que = visto.n ? (partida.activa() ? T(`${partida.quedan()} s left|Quedan ${partida.quedan()} s`) : T('Live|En vivo')) : visto.puesto ? `${T('Ghost|Fantasma')} ${visto.puesto}: ${seg(visto.tics * DT)} s` : `${seg(visto.tics * DT)} s`, dato = `${que}, ${Math.round(vel.length() * 3.6)} km/h`;
   if ($('mira-dato').textContent !== dato) $('mira-dato').textContent = dato;
 }
@@ -326,12 +328,14 @@ function cerrarVestuario() { cam.clearViewOffset(); cambiar('menu'); tDemo = 0; 
 $('lienzo').addEventListener('pointerdown', (ev) => { if (estado === 'vestuario') { arrastre = ev.clientX; $('lienzo').setPointerCapture(ev.pointerId); } });
 $('lienzo').addEventListener('pointermove', (ev) => { if (arrastre !== null) { metaV += (ev.clientX - arrastre) * 0.012; arrastre = ev.clientX; } });
 for (const n of ['pointerup', 'pointercancel']) $('lienzo').addEventListener(n, () => (arrastre = null));
+let aire = 0; const sobre = new THREE.Vector3(); // sube: aureola, corona o cresta
 function posar(dt) {
   giroV += (metaV - giroV) * (1 - Math.exp(-dt * 9)); vel.set(0, 0, 0); const es = con67(); if (es !== era67) { era67 = es; t67 = es ? GESTOS[SECRETO - 1].dura : 0; } t67 -= dt; // al ponerse el 67 lo muestra
   yo.mirar(giroV); yo.poner(pos, vel, null, true, dt, reloj, { cam: cam.position, gesto: t67 > 0 ? SECRETO : 0 });
-  const alto = innerHeight > innerWidth, d = alto ? 6.6 : 5.2;
+  const alto = innerHeight > innerWidth, { cabeza, corte } = vestuario.aspecto(), sube = [4, 5].includes(cabeza) || corte === 8 && !cabeza ? 0.3 : 0; aire += ((alto && vestuario.enNombre() ? 1 + sube : 0) - aire) * (1 - Math.exp(-dt * 8)); const d = alto ? 6.6 + 2.2 * aire : 5.2; // en un teléfono se aleja para que entre el nombre
   cam.position.set(pos.x, pos.y + 0.75, pos.z - d); cam.lookAt(pos.x, pos.y + 0.28, pos.z); cam.fov = 34;
-  cam.setViewOffset(innerWidth, innerHeight, alto ? 0 : -innerWidth * 0.19, alto ? innerHeight * 0.29 : 0, innerWidth, innerHeight); cam.updateMatrixWorld();
+  cam.setViewOffset(innerWidth, innerHeight, alto ? 0 : -innerWidth * 0.19, alto ? innerHeight * (0.29 - 0.035 * aire) : 0, innerWidth, innerHeight); cam.updateMatrixWorld();
+  rivales.rotular('yo', red.nombre(), sobre.copy(pos).setY(pos.y + sube), '', miEstilo, alto ? 1.25 : 1.7);
 }
 function capturar() {
   sonido.despertar();
@@ -536,7 +540,7 @@ function cuadro(ms) {
       const a = Math.atan2(-vel.x, -vel.z) + 2.5 + (quieto ? 0 : (reloj - tFin) * 0.2); cam.position.set(pos.x + Math.sin(a) * 6, pos.y + 1.6, pos.z + Math.cos(a) * 6); cam.lookAt(pos); cam.fov = 62; cam.updateProjectionMatrix();
     } else camaraDetras(pos, yaw, pitch, vel, e.gancho, dt);
     cam.updateMatrixWorld();
-    rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); if (estado === 'jugando' && !e.termino || estado === 'final' && gesto) red.posicion(ms, e, gesto); else if (estado !== 'pausa') red.quieto();
+    $('nombres').classList.toggle('quietos', !vista.nivel()); rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); if (estado === 'jugando' && !e.termino || estado === 'final' && gesto) red.posicion(ms, e, gesto); else if (estado !== 'pausa') red.quieto();
     fantasma(fBot, partida.activa() ? null : rival ? rival.rastro : mundo.bot.rastro, tiempo(e), dt); fantasma(fMio, marca?.rastro, e.termino ? 1e4 : tiempo(e), dt);
     if (estado === 'jugando' && !e.termino) sonido.soplar(v);
     if (estado === 'jugando' && !e.termino) {
