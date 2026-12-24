@@ -20,7 +20,7 @@ export const PARTES = {
   hilo: ['Classic|Clásico', 'Neon|Neón', 'Fire|Fuego', 'Lightning|Rayo', 'Rainbow|Arcoíris', 'Chain|Cadena', 'Candy|Caramelo', 'Vine|Enredadera', 'Gold chain|Cadena de oro', 'Ice|Hielo', 'Web|Telaraña', 'Hearts|Corazones'],
   estela: ['Classic|Clásica', 'Comet|Cometa', 'Fire|Fuego', 'Blue fire|Fuego azul', 'Shadow|Sombra', 'Rainbow|Arcoíris', 'Stars|Estrellas', 'Petals|Pétalos', 'Hearts|Corazones',
     'Pride|Orgullo', 'Trans', 'Bisexual', 'Pansexual', 'Lesbian|Lesbiana', 'Non-binary|No binaria', 'Asexual',
-    'Argentina', 'Brazil|Brasil', 'Chile', 'Colombia', 'Mexico|México', 'Peru|Perú', 'Uruguay', 'Spain|España', 'United States|Estados Unidos', 'Canada|Canadá', 'United Kingdom|Reino Unido', 'France|Francia', 'Germany|Alemania', 'Italy|Italia', 'Portugal', 'Japan|Japón'],
+    'Argentina', 'Brazil|Brasil', 'Chile', 'Colombia', 'Mexico|México', 'Peru|Perú', 'Uruguay', 'Spain|España', 'United States|Estados Unidos', 'Canada|Canadá', 'United Kingdom|Reino Unido', 'France|Francia', 'Germany|Alemania', 'Italy|Italia', 'Portugal', 'Japan|Japón', 'Israel'],
   aura: ['None|Nada', 'Electric|Eléctrica', 'Hearts|Corazones', 'Stars|Estrellas', 'Snow|Nieve'],
 };
 export const ORGULLO = 9, PAISES = 16; // desde qué estela empiezan las banderas
@@ -28,7 +28,7 @@ export const ORGULLO = 9, PAISES = 16; // desde qué estela empiezan las bandera
 export const TIENDA = {
   hilos: { nombre: 'Ropes|Hilos', trae: '11 ropes|11 hilos', parte: 'hilo', desde: 1, hasta: PARTES.hilo.length, precio: 200 },
   orgullo: { nombre: 'Pride flags|Banderas del orgullo', trae: '7 flag trails|7 estelas de bandera', parte: 'estela', desde: ORGULLO, hasta: PAISES, precio: 200 },
-  paises: { nombre: 'Country flags|Banderas de países', trae: '16 flag trails|16 estelas de bandera', parte: 'estela', desde: PAISES, hasta: PARTES.estela.length, precio: 200 },
+  paises: { nombre: 'Country flags|Banderas de países', trae: '17 flag trails|17 estelas de bandera', parte: 'estela', desde: PAISES, hasta: PARTES.estela.length, precio: 200 },
 };
 // En qué conjunto viene una opción. null: es gratis; undefined: todavía no se vende
 export const conjuntoDe = (k, i) => (!['hilo', 'estela', 'aura'].includes(k) || !i ? null : Object.keys(TIENDA).find((p) => { const t = TIENDA[p]; return t.parte === k && i >= t.desde && i < t.hasta; }));

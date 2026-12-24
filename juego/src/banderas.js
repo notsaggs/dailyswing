@@ -39,6 +39,7 @@ const DIBUJOS = [
   columnas('#009246', BLANCO, '#ce2b37'), // Italia
   (c, W, H) => { const x = Math.min(W * 0.4, H * 0.8), y = H / 2, r = H * 0.2; c.fillStyle = '#e42518'; c.fillRect(0, 0, W, H); c.fillStyle = '#046a38'; c.fillRect(0, 0, x, H); disco(c, x, y, r, '#ffe000'); disco(c, x, y, r * 0.72, '#e42518'); c.fillStyle = BLANCO; c.beginPath(); c.moveTo(x - r * 0.55, y - r * 0.6); c.lineTo(x + r * 0.55, y - r * 0.6); c.lineTo(x + r * 0.55, y + r * 0.15); c.quadraticCurveTo(x, y + r * 0.95, x - r * 0.55, y + r * 0.15); c.fill(); for (const [i, j] of [[0, -0.32], [-0.28, -0.05], [0, -0.05], [0.28, -0.05], [0, 0.25]]) disco(c, x + i * r, y + j * r, r * 0.1, '#0a2f9c'); }, // Portugal
   varias(filas([BLANCO]), emblema((c, x, y, H) => disco(c, x, y, H * 0.3, '#bc002d'))), // Japón
+  varias(filas([BLANCO, '#0038b8', BLANCO, '#0038b8', BLANCO], [15, 25, 80, 25, 15]), emblema((c, x, y, H) => { c.strokeStyle = '#0038b8'; c.lineWidth = H * 0.042; c.lineJoin = 'miter'; for (const s of [-1, 1]) { c.beginPath(); for (let i = 0; i < 3; i++) { const a = i * T / 3 + s * Math.PI / 2; c.lineTo(x + Math.cos(a) * H * 0.18, y + Math.sin(a) * H * 0.18); } c.closePath(); c.stroke(); } })), // Israel
 ];
 export const PROPORCION = 8; // la tela dibujada mide ocho altos de largo
 export const dibujar = (i, c, W, H) => DIBUJOS[i](c, W, H);
