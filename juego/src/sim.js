@@ -25,9 +25,9 @@ export const P = {
   dash: 32,             // velocidad mínima del dash
   dashDura: 0.2,
   pausaGancho: 0.3,     // segundos entre soltar y volver a engancharse
-  imanFijo: 2, margen: 1.12, arcoMin: 6, // al soltar subiendo, tras bajar arcoMin metros, y pasar a menos de margen x radio, el vuelo se curva hasta el aro
-  iman: 1,            // sin haber soltado bien, cuánto se curva el vuelo hacia el próximo aro, solo de costado
-  cerca: 16, alivio: 0.3, // tras soltar bien y a menos de estos metros del aro, qué parte de la caída alivia. En los demás casos nada: si pasas por debajo, no te sube
+  imanFijo: 0.6, margen: 1.12, arcoMin: 6, // al soltar subiendo, tras bajar arcoMin metros, y pasar a menos de margen x radio, el vuelo se curva hasta el aro
+  iman: 0.25,         // sin haber soltado bien, cuánto se curva el vuelo hacia el próximo aro, solo de costado
+  cerca: 16, alivio: 0.2, // tras soltar bien y a menos de estos metros del aro, qué parte de la caída alivia. En los demás casos nada: si pasas por debajo, no te sube
   velPiso: 14,
   salto: 11,
   roce: 0.0015,
