@@ -10,7 +10,7 @@ let id = leer('id'); if (!/^[0-9a-f]{32}$/.test(id || '')) { id = [...crypto.get
 let nombre = limpiarNombre(leer('nombre')); if (!nombre) { nombre = inventarNombre(); escribir('nombre', nombre); }
 
 export function crearRed(mapa, recibir) {
-  let ws, lista = false, espera = 2000, otros = 0, cola = [], tCola = 0, salio = false;
+  let ws, lista = false, espera = 2000, otros = 0, cola = [], tCola = 0, tics = 0, salio = false;
   let sala = new URLSearchParams(location.search).get('sala') || ''; if (!/^[a-z0-9]{1,8}$/.test(sala)) sala = ''; if (new URLSearchParams(location.search).has('online')) sala = 'online'; // la partida pública
   const mandar = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
   const saludar = () => mandar({ t: 'hola', id, nombre, aspecto: cargar(), mapa, sala });
@@ -42,8 +42,8 @@ export function crearRed(mapa, recibir) {
     // Junta varias posiciones por mensaje, y no manda nada si no hay nadie mirando
     posicion(ms, e, gesto) {
       if (!lista || !otros) { cola = []; salio = false; return; }
-      const u = cola.at(-1); if (!u || ms - u[0] >= 80) { const f = (v) => Math.round(v * 100) / 100, q = [Math.round(ms), f(e.x), f(e.y), f(e.z)]; if (e.gancho) q.push(f(e.gancho.x), f(e.gancho.y), f(e.gancho.z)); cola.push(q); }
-      if (ms - tCola > 250 && cola.length) { tCola = ms; mandar({ t: 'm', e: 1, q: cola, ...(gesto ? { a: gesto } : {}) }); cola = []; salio = true; }
+      const u = cola.at(-1); if (!u || ms - u[0] >= 80) { const f = (v) => Math.round(v * 100) / 100, q = [Math.round(ms), f(e.x), f(e.y), f(e.z)]; if (e.gancho) q.push(f(e.gancho.x), f(e.gancho.y), f(e.gancho.z)); cola.push(q); tics = e.tick; }
+      if (ms - tCola > 250 && cola.length) { tCola = ms; mandar({ t: 'm', e: 1, q: cola, k: tics, ...(gesto ? { a: gesto } : {}) }); cola = []; salio = true; }
     },
     estoy(c) { if (lista) mandar({ t: 'estoy', c }); },
     // En pausa los demás te siguen viendo donde quedaste

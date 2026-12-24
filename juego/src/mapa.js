@@ -1,6 +1,7 @@
 // El mapa sale de la fecha (UTC): misma fecha, mismo mapa para todos. Hay cuatro por día y abren todos juntos.
 // El primero se llama como la fecha ("2026-12-23") y los otros llevan su número ("2026-12-23-2").
-import { DT, P, crearEstado, paso, tiempo } from './sim.js';
+import { DT, P, crearEstado, paso, tiempo, rayo } from './sim.js';
+import { ponerLaseres } from './laseres.js';
 import { sin, cos, atan2, hypot } from './mate.js';
 import { TEMAS, NOMBRES } from './temas.js';
 
@@ -19,6 +20,9 @@ export function partes(clave) {
 // Desde este momento, el recorrido depende además de una semilla que el servidor inventa cuando empieza el día.
 // Así nadie puede calcular antes un mapa, ni con este código. La temática sí se sabe por la fecha.
 export const CON_SEMILLA = Date.UTC(2026, 11, 24);
+// Desde este día los mapas tienen un nivel al azar (con más o menos láseres) y el aro atrae menos. Los anteriores no
+// cambian, para que sus tiempos sigan valiendo
+export const CON_NIVELES = Date.UTC(2026, 11, 25), FACIL = 0, MEDIO = 1, DIFICIL = 2;
 export const comienza = (clave) => Date.parse(partes(clave).dia + 'T00:00:00Z');
 export const numeroDia = (f) => Math.round((Date.parse(f.slice(0, 10) + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
 
@@ -86,6 +90,12 @@ export function temaDe(clave) {
   return ronda(Math.floor(g / NOMBRES.length))[g % NOMBRES.length];
 }
 
+function nivelDe(semilla) {
+  if (/-laser/.test(semilla)) return DIFICIL; // para probar: "noche-laser2"
+  const n = azar(semilla.replace(/\/\d+$/, '') + 'nivel')();
+  return n < 0.4 ? FACIL : n < 0.75 ? MEDIO : DIFICIL;
+}
+
 export function generar(semilla) {
   const tema = temaDe(semilla.split(/[~/]/)[0]), T = TEMAS[tema];
   const r = azar(semilla), entre = (a, b) => a + (b - a) * r();
@@ -145,7 +155,12 @@ export function generar(semilla) {
       if (separada(c)) cajas.push(c);
     }
   }
-  return { semilla, tema, inicio, cajas, globos, aros, ruta };
+  const mundo = { semilla, tema, inicio, cajas, globos, aros, ruta };
+  const clave = semilla.split(/[~/]/)[0];
+  if (partes(clave) && comienza(clave) < CON_NIVELES) { mundo.antes = true; return mundo; }
+  mundo.nivel = nivelDe(semilla);
+  if (mundo.nivel) mundo.laseres = ponerLaseres(pts, azar(semilla + 'laser'), mundo.nivel === DIFICIL, (p, dx, dz) => Math.min(...[-14, -7, 0, 7, 14].map((h) => rayo(mundo, p.x, p.y + h, p.z, { x: dx, y: 0, z: dz }, 20))));
+  return mundo;
 }
 
 // Un jugador automático que prueba varias jugadas y se queda con las mejores.
@@ -177,7 +192,7 @@ export function correrBot(mundo, ancho = 3) {
       const e = copia(nodo.e), tramo = [];
       const en = { yaw: nodo.yaw, pitch: 0.12, adelante: 1, lado: 0, gancho: false, salto: false };
       const avanzar = (seg) => {
-        for (let i = Math.round(seg / DT); i > 0 && !e.termino && !e.caidas; i--) {
+        for (let i = Math.round(seg / DT); i > 0 && !e.termino && !e.caidas && !e.roto; i--) {
           pilotear(mundo, e, en, desvio);
           paso(mundo, e, en);
           if (e.tick % 4 === 0 || e.termino) tramo.push(foto(e));
@@ -188,9 +203,10 @@ export function correrBot(mundo, ancho = 3) {
       let t = 0;
       for (const s of SUELTAS) {
         avanzar(s - t); t = s;
-        if (e.caidas) break;
+        if (e.caidas || e.roto) break;
         const f = copia(e);
         if (!f.termino) paso(mundo, f, { ...en, gancho: false });
+        if (f.roto) continue;
         hijos.push({ e: f, yaw: en.yaw, tramo: tramo.slice(), padre: nodo, nota: nota(f) });
         if (e.termino || !e.gancho) break;
       }

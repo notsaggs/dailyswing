@@ -72,7 +72,7 @@ const rivales = crearRivales(elenco, cam, $('nombres')); let rival = null, rival
 
 let marca = marcaDe(fecha); const sabeJugar = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PREFIJO)); } catch { return false; } };
 
-let grabadora, estado = 'cargando', e = crearEstado(mundo), yaw = 0, pitch = 0.1, acum = 0, rastro = [], caidasPorTramo = [], tDemo = 0, tFin = 0, ultimo = 0, reloj = 0;
+let grabadora, estado = 'cargando', e = crearEstado(mundo), yaw = 0, pitch = 0.1, acum = 0, rastro = [], tDemo = 0, tFin = 0, ultimo = 0, reloj = 0;
 const previo = new THREE.Vector3(), pos = new THREE.Vector3(), vel = new THREE.Vector3(), objetivo = new THREE.Vector3(), aux = new THREE.Vector3();
 const foco = new THREE.Vector3();
 const tecla = {}; let apretando = false, toque = false, volver = false, pideDash = false, pideSalto = false, usoDash = false, sens = 1, dedos = new Map();
@@ -87,6 +87,7 @@ $('fecha').textContent = diario ? new Date(del.dia + 'T00:00:00Z').toLocaleDateS
 for (const x of document.querySelectorAll('.num-mapa')) x.textContent = del?.n; $('tabla-mapa').textContent = `${T('Map|Mapa')} ${del?.n}`; $('tabla-mapa').hidden = $('tabla-dia').hidden = !diario; for (const x of document.querySelectorAll('.num-de-mapa')) x.textContent = diario ? `${T('Map|Mapa')} ${del.n}` : '';
 if (sinMapa) $('suelto').firstElementChild.textContent = T('Today\'s maps could not load, so here is a practice one. Reload to try again. |No se pudieron cargar los mapas de hoy, así que este es de práctica. Recarga para volver a probar. ');
 $('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document.querySelectorAll('.tema')) x.textContent = tema;
+if (mundo.nivel !== undefined) for (const x of document.querySelectorAll('.bajada .tema')) x.textContent += ', ' + [T('easy|fácil'), T('medium with a few lasers|medio, con pocos láseres'), T('hard with lots of lasers|difícil, con muchos láseres')][mundo.nivel];
 $('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); 
 const ponerAros = () => { $('aros').innerHTML = mundo.aros.map(() => '<i></i>').join(''); }; ponerAros();
 function pintarMenu() {
@@ -123,7 +124,7 @@ const escribir = () => { rueda.cerrar(); apretando = false; dedos.clear(); for (
 const red = crearRed(fecha, (o) => {
   if (o.t === 'sala') { rivales.vaciar(); o.gente.forEach(rivales.entra); $('nombre').value = o.nombre; $('mal-nombre').textContent = o.ocupado ? T(`Someone already uses ${o.ocupado}. You are ${o.nombre}|Alguien ya usa ${o.ocupado}. Quedaste como ${o.nombre}`) : ''; red.estoy(lugar()); chat.pintar(); partida.reconecto(); if (!partida.activa()) { red.pedir('ranking'); if (diario) red.pedir('rival'); } if (estado === 'pausa') red.pausa(e); if (verGente) red.pedir('quienes'); }
   else if (o.t === 'entra') { rivales.entra(o); if (estado === 'pausa') red.pausa(e); } else if (o.t === 'sale') rivales.sale(o.n); // el que llega también te ve en pausa
-  else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a);
+  else if (o.t === 'm') rivales.mover(o.n, o.e, o.q, o.a, o.k);
   else if (o.t === 'ojos') ponerOjos(o.c);
   else if (o.t === 'chat') chat.llego(o); else if (o.t === 'freno') chat.freno();
   else if (o.t === 'corte') { rivales.vaciar(); ponerOjos(0); if (enviando) $('puesto').textContent = T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva'); }
@@ -131,7 +132,7 @@ const red = crearRed(fecha, (o) => {
   else if (o.t === 'ver') llegoRepeticion(o);
   else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival && estado !== 'mirar') fBot.vestir(o.aspecto); }
   else if ((o.t === 'puesto' || o.t === 'rechazo') && o.mapa !== fecha) red.pedir('ranking'); // una carrera de otro mapa que había quedado sin enviar
-  else if (o.t === 'puesto') { enviando = false; $('puesto-dia').textContent = `${T('Overall today|Global de hoy')}: ${T('rank|puesto')} ${o.dia.puesto} ${T('of|de')} ${o.dia.total}, ${o.dia.hechos} ${T('of|de')} ${MAPAS} ${T('maps|mapas')}`; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; $('copiar').dataset.texto = $('copiar').dataset.base + `\n${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n${location.origin}`; red.pedir('ranking'); red.pedir('rival'); }
+  else if (o.t === 'puesto') { enviando = false; $('puesto-dia').textContent = `${T('Overall today|Global de hoy')}: ${T('rank|puesto')} ${o.dia.puesto} ${T('of|de')} ${o.dia.total}, ${o.dia.hechos} ${T('of|de')} ${MAPAS} ${T('maps|mapas')}`; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; paraCopiar(`${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n`); red.pedir('ranking'); red.pedir('rival'); }
   else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s maps count for the leaderboard|Solo los mapas de hoy suman al ranking') : T('This race could not be verified|No se pudo validar esta carrera'); }
   else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') { red.pedir('ranking'); if (diario) red.pedir('rival'); } else rivalViejo = diario; }
   if (['sala', 'entra', 'sale', 'corte', 'ranking', 'partida', 'quienes'].includes(o.t)) pintarRanking();
@@ -207,7 +208,7 @@ function empezar() {
   gesto = 0; rueda.cerrar(); chat.cerrar();
   if (rivalViejo) { rivalViejo = false; red.pedir('rival'); } // alguien llegó durante la carrera anterior
   grabadora = crearGrabadora(); document.body.classList.remove('con-tabla');
-  e = crearEstado(mundo); yaw = 0; pitch = 0.1; acum = 0; caidasPorTramo = [];
+  e = crearEstado(mundo); yaw = 0; pitch = 0.1; acum = 0;
   rastro = [foto(e)]; previo.set(e.x, e.y, e.z); pos.copy(previo); yo.reset(pos); yo.ver(true);
   salida = 0; apretando = toque = volver = pideDash = pideSalto = false; dedos.clear(); foco.copy(pos); inclina = 0; vAntes = 0; tiron = 0; vista.cortar();
   [...$('aros').children].forEach((x) => (x.className = '')); $('reloj').textContent = seg(0);
@@ -291,6 +292,8 @@ function pasarCarrera(d, sola) {
 function irAMirar() { sonido.despertar(); document.body.classList.remove('con-tabla'); fBot.ver(false); fMio.ver(false); cambiar('mirar'); verCarrera(carrerasParaVer()[0]); $('mira-despues').focus(); }
 function dejarDeMirar() { yo.vestir(vestuario.aspecto()); fBot.vestir(rival?.aspecto); volverA = 0; visto = null; avisarMiro(0); if (partida.activa()) return aLaTabla(); irAlMenu(); ($('ir-mirar').offsetParent ? $('ir-mirar') : $('mirar-tabla')).focus(); }
 $('ir-mirar').onclick = $('mirar-tabla').onclick = irAMirar; $('mira-salir').onclick = dejarDeMirar; $('mira-antes').onclick = () => pasarCarrera(-1); $('mira-despues').onclick = () => pasarCarrera(1);
+// El tiempo de carrera de quien se está mirando: los láseres siguen el suyo
+const relojDe = (o) => (o?.rastro ? o.t : o?.n && rivales.uno(o.n)?.carrera) || 0;
 function mirarCuadro(dt) {
   if (volverA && rivales.uno(volverA)?.hay) { const j = rivales.uno(volverA); volverA = 0; verCarrera({ n: j.n, nombre: j.nombre }); }
   const j = visto.n && rivales.uno(visto.n); let gancho = null, hay = false;
@@ -337,24 +340,21 @@ function capturar() {
   try { $('lienzo').requestPointerLock({ unadjustedMovement: true })?.catch?.((err) => { if (err.name === 'NotSupportedError') comun(); }); } catch { comun(); }
 }
 function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); conectados.cerrar(); red.pausa(e); $('reiniciar').hidden = partida.unico(); $('sigue').hidden = !partida.activa(); rueda.cerrar(); chat.cerrar(); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); $('seguir').focus(); } }
+// Lo que se copia para compartir, con un enlace que lleva a este mismo mapa
+let resultado = '';
+const paraCopiar = (puesto = '') => { $('copiar').dataset.texto = `${resultado}\n${puesto}${T('Can you beat it?|¿Lo superas?')} ${location.origin}/${diario && del.n === 1 && del.dia === fechaHoy() ? '' : '?mapa=' + (diario && del.dia === fechaHoy() ? del.n : fecha)}`; };
 function terminar() {
   logros.dar('llegada'); if (partida.activa()) return llegarEnPartida();
   const t = tiempo(e), antes = marca, bot = mundo.bot, record = !antes || t < antes.tiempo;
   if (record) { marca = { tiempo: t, parciales: [...e.parciales], rastro }; try { localStorage.setItem(CLAVE, JSON.stringify(marca)); } catch {} }
-  const cuadros = e.parciales.map((p, i) => {
-    if (caidasPorTramo[i]) return 'caida';
-    const k = (p - (e.parciales[i - 1] || 0)) / (bot.parciales[i] - (bot.parciales[i - 1] || 0));
-    return k < 1.5 ? 'rapido' : k < 2.3 ? 'medio' : 'lento';
-  });
   $('titulo-final').textContent = t < bot.tiempo ? T('You beat the bot|Le ganaste al bot') : record && antes ? T('New personal best|Tu nuevo récord') : T('Finished|Llegaste');
   $('tiempo-final').textContent = seg(t) + ' s';
-  $('cuadros').innerHTML = cuadros.map((c) => `<i class="${c}"></i>`).join('');
   const dif = antes ? (record ? `${seg(antes.tiempo - t)} s ${T('faster than your previous best|mejor que tu marca anterior')}` : idioma === 'es' ? `A ${seg(t - antes.tiempo)} s de tu mejor marca` : `${seg(t - antes.tiempo)} s off your best`) : T('Your first time on this map|Tu primera marca en este mapa');
-  $('detalle').textContent = `${dif}\n${T('Bot|El bot hizo')} ${seg(bot.tiempo)} s`;
+  const n = e.caidas, fallos = !n ? T('No fails|Sin fallos') : n === 1 ? T('1 fail|1 fallo') : T(`${n} fails|${n} fallos`); // caídas, láseres y vueltas al aro
+  $('detalle').textContent = `${fallos}. ${T('Bot|El bot hizo')} ${seg(bot.tiempo)} s\n${dif}`;
   $('puesto-dia').textContent = ''; enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
   $('copiar').textContent = T('Copy result|Copiar resultado');
-  const emoji = { rapido: '🟩', medio: '🟨', lento: '🟧', caida: '🟥' };
-  $('copiar').dataset.base = $('copiar').dataset.texto = `Dailyswing ${diario ? `${numeroDia(fecha)}, ${T('map|mapa')} ${del.n}` : T('random|al azar')}, ${tema}: ${seg(t)} s\n${cuadros.map((c) => emoji[c]).join('')}`;
+  resultado = `Dailyswing, ${diario ? `${T('map|mapa')} ${del.n}` : T('random map|mapa al azar')} (${tema}${mundo.nivel === undefined ? '' : ', ' + T(['easy|fácil', 'medium|medio', 'hard|difícil'][mundo.nivel])}): ${seg(t)} s, ${fallos.toLowerCase()}`; paraCopiar();
   if (enviando) red.carrera(e.tick, grabadora.texto());
   tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0);
   setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); if (!chat.abierto()) $('otra').focus(); pintarMenu(); } }, 900);
@@ -439,7 +439,8 @@ function sucesos() {
       if (!marca) { avisar(`${T('Ring|Aro')} ${i + 1} ${T('of|de')} ${mundo.aros.length}`, 'bien'); continue; }
       const d = e.parciales[i] - marca.parciales[i];
       avisar((d < 0 ? '−' : '+') + seg(Math.abs(d)), d < 0 ? 'bien' : 'mal');
-    } else if (ev === 'caida') { if (pos.y < e.y - 30) logros.caida(); caidasPorTramo[e.aro] = true; sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
+    } else if (ev === 'explota') { sonido.tocar.explota(); golpeFov = 1; destello = 1; aux.copy(vel); vista.barreras.explotar(pos, aux); vista.estallar(pos, aux, 90, '#ff7a3d', 20); yo.ver(false); avisar(T('Boom!|¡Bum!'), 'mal');
+    } else if (ev === 'caida') { yo.ver(true); if (pos.y < e.y - 30) logros.caida(); sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
       const s = mundo.aros[e.aro]; yaw = Math.atan2(-(s.x - e.x), -(s.z - e.z)); pitch = 0.1;
     } else if (ev === 'dash') { usoDash = true; golpeFov = 1; sonido.tocar.dash(); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffd27a', 9); }
     else if (ev === 'justo') { sonido.tocar.justo(); golpeFov = Math.max(golpeFov, 0.65); yo.voltear(); aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 18, '#ffe9b0', 7); avisar(e.racha > 1 ? `${T('Perfect!|¡Justo!')} x${e.racha}` : T('Perfect!|¡Justo!'), 'justo'); }
@@ -560,7 +561,7 @@ function cuadro(ms) {
   }
   if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 6][vista.nivel()]); red.quieto(); } rivales.terminar();
   const demo = estado === 'menu' || estado === 'partida', hechos = demo ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
-  vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj);
+  vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), estado === 'pausa' ? 0 : dt, reloj);
   destello = Math.max(0, destello - dt * 3);
   const v = e.termino && !demo ? 0 : vel.length(), k = conEfectos && estado !== 'pausa' ? Math.max(0, Math.min(1, (v - 16) / 36)) : 0;
   vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && document.hasFocus() });

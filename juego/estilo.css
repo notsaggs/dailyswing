@@ -42,9 +42,6 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 [data-estado=menu] #arriba, [data-estado=pausa] #arriba { display: flex; }
 
 #tiempo-final { font-size: clamp(56px, 11vw, 96px); line-height: 1; font-weight: 850; font-variant-numeric: tabular-nums; }
-#cuadros { display: flex; gap: 6px; margin: 18px 0 14px; }
-#cuadros i { width: 30px; height: 30px; border-radius: 4px; background: #35b36b; }
-#cuadros .medio { background: var(--amarillo); } #cuadros .lento { background: #f07f2a; } #cuadros .caida { background: var(--rojo); }
 #detalle { font-size: 20px; margin-bottom: 22px; white-space: pre-line; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
@@ -85,7 +82,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 @media (max-height: 520px) {
   h1 { font-size: 60px; } h2 { font-size: 30px; margin-bottom: 6px; }
   .placa { margin: 8px 0; font-size: 18px; } .bajada, #detalle { font-size: 17px; margin-bottom: 12px; }
-  .boton { padding: 12px 30px; font-size: 22px; } #tiempo-final { font-size: 48px; } #cuadros { margin: 8px 0; } #marca { margin-top: 10px; }
+  .boton { padding: 12px 30px; font-size: 22px; } #tiempo-final { font-size: 48px; } #marca { margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { #aviso.ver { animation: none; opacity: 1; } }
 
@@ -309,3 +306,4 @@ body:not([data-estado=jugando]) :is(#lineas button, #ir-chat), .canal { pointer-
 @media (max-aspect-ratio: 1/1) and (max-width: 600px) { .con-sala #menu #fila-yo { margin-top: 16px; } #sala .fila-sala { gap: 4px 10px; } #sala .fila-sala .boton { flex: 1 1 auto; margin: 8px 0 10px; padding: 11px 8px 12px; font-size: clamp(14px, 4.3vw, 18px); white-space: nowrap; } }
 @media (max-aspect-ratio: 1/1) and (min-width: 600.1px) { #menu .fila { flex-wrap: nowrap; } #menu .fila .boton { font-size: 21px; padding-inline: 17px; } #menu .fila #jugar { padding-inline: 32px; } }
 @media (max-width: 999.9px) and (max-height: 960px) and (min-aspect-ratio: 1/1) { .con-sala #menu .bajada, .con-sala #sala-reglas { display: none; } }
+@media (max-height: 380px) and (max-width: 700px) { #menu .teclas { display: none; } }

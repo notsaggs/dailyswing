@@ -6,6 +6,7 @@ import { crearEfectos } from './efectos.js';
 import { crearNubes, RUIDO } from './nubes.js';
 import { crearVisibles, PARTES_CASA } from './visible.js';
 import { ESTILOS, crearPlanta } from './estilos.js';
+import { crearBarreras } from './barreras.js';
 import { T } from './idioma.js';
 
 // antes: la escena anterior, ya soltada, cuando se cambia de mapa sin recargar la página
@@ -176,19 +177,28 @@ export function crearEscena(mundo, lienzo, antes) {
   muchas(new THREE.TorusGeometry(0.85, 0.17, 10, 28), new THREE.MeshBasicMaterial({ color: col('#ffbe4d').multiplyScalar(1.9) }), mundo.globos.map((g, i) => ({ g: 'g' + i, m: pos(g) })), { recibe: false });
 
   // ---------- Aros ----------
-  const aros = mundo.aros.map((a) => {
+  const BANDA = 3.4; // el último es la meta: lleva por fuera una banda a cuadros, como una bandera de llegada
+  const aros = mundo.aros.map((a, i, l) => {
+    const meta = i === l.length - 1;
     const g = new THREE.Group(); g.position.set(a.x, a.y, a.z); g.rotation.y = a.yaw; esc.add(g);
-    const borde = new THREE.Mesh(new THREE.TorusGeometry(a.r, 0.34, 12, 72), new THREE.MeshBasicMaterial({ transparent: true, fog: false }));
+    const borde = new THREE.Mesh(meta ? mergeGeometries([a.r, a.r + BANDA].map((r) => new THREE.TorusGeometry(r, 0.24, 10, 72))) : new THREE.TorusGeometry(a.r, 0.34, 12, 72), new THREE.MeshBasicMaterial({ transparent: true, fog: false }));
     const uA = { uT: u.uT, uC: { value: new THREE.Color() }, uA: { value: 1 } };
     const velo = new THREE.Mesh(new THREE.CircleGeometry(a.r, 48), new THREE.ShaderMaterial({ uniforms: uA, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'varying vec2 vUv; uniform float uT, uA; uniform vec3 uC; void main(){ vec2 p = vUv * 2. - 1.; float r = length(p), a = atan(p.y, p.x); float o = .5 + .5 * sin(a * 6. - uT * 2.5 + r * 9.); gl_FragColor = vec4(uC, 1.) * (pow(r, 5.) * (.35 + .4 * o) + .02) * uA; }' }));
-    borde.renderOrder = velo.renderOrder = 2; g.add(borde, velo); return { g, borde, velo, uA };
+    borde.renderOrder = velo.renderOrder = 2; g.add(borde, velo);
+    if (meta) {
+      const cuadros = new THREE.Mesh(new THREE.RingGeometry(a.r, a.r + BANDA, 96, 1), new THREE.ShaderMaterial({ uniforms: uA, transparent: true, side: THREE.DoubleSide,
+        vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `varying vec2 vP; uniform float uT, uA; void main(){ float x = (atan(vP.y, vP.x) / 6.2831853 + .5 + uT * .012) * 44., y = (length(vP) - ${a.r.toFixed(1)}) / ${(BANDA / 2).toFixed(2)}; float k = mod(floor(x) + floor(y), 2.); gl_FragColor = vec4(mix(vec3(.008, .008, .02), vec3(1.25), k), mix(.6, 1., uA)); }` }));
+      cuadros.renderOrder = 2; g.add(cuadros);
+    }
+    return { g, borde, velo, uA, brillo: meta ? 0.42 : 1 }; // con menos brillo se ven los cuadros
   });
   const AMBAR = col('#ffae2e').multiplyScalar(2.3), VERDE = col('#2cff86').multiplyScalar(2.2), TENUE = col('#ffffff').multiplyScalar(0.95);
   const pintarAros = (hechos, verde, t) => aros.forEach((a, i) => {
     a.g.visible = i >= hechos && i < hechos + 4; if (!a.g.visible) return;
-    const yo = i === hechos, c = yo ? (verde ? VERDE : AMBAR) : TENUE; a.borde.material.color.copy(c); a.borde.material.opacity = yo ? 1 : 0.38; a.uA.uC.value.copy(c).multiplyScalar(0.55); a.uA.uA.value = yo ? 1 : 0.2; a.g.scale.setScalar(yo ? 1 + Math.sin(t * 5) * 0.015 : 1);
+    const yo = i === hechos, c = yo ? (verde ? VERDE : AMBAR) : TENUE; a.borde.material.color.copy(c).multiplyScalar(a.brillo); a.borde.material.opacity = yo ? 1 : 0.38; a.uA.uC.value.copy(c).multiplyScalar(0.55 * a.brillo); a.uA.uA.value = yo ? 1 : 0.2; a.g.scale.setScalar(yo ? 1 + Math.sin(t * 5) * 0.015 : 1);
   });
 
   // ---------- Señales y partículas ----------
@@ -201,6 +211,8 @@ export function crearEscena(mundo, lienzo, antes) {
   const estallar = (p, vel, n, c, fuerza) => { const k = col(c); for (let i = 0; i < n; i++) { if (chispas.length >= MAXP) chispas.shift(); const d = v3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(fuerza * (0.4 + Math.random())); chispas.push({ p: p.clone(), v: d.addScaledVector(vel, 0.55), t: 1, k, m: 1 + Math.random() }); } };
   const onda = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: col('#ffe2a0').multiplyScalar(2), transparent: true, depthWrite: false, fog: false })); onda.visible = false; esc.add(onda); let tOnda = 1;
   const pulso = (p, dir) => { onda.position.copy(p); onda.quaternion.setFromUnitVectors(v3(0, 0, 1), dir.clone().normalize()); tOnda = 0; };
+
+  const barreras = mundo.laseres ? crearBarreras(esc, mundo) : null;
 
   // ---------- Niveles de gráficos ----------
   const NIVELES = [
@@ -251,5 +263,5 @@ export function crearEscena(mundo, lienzo, antes) {
     removeEventListener('resize', ajustar); efectos.soltar(); sol.shadow.map?.dispose();
     esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); });
   }
-  return { soltar, esc, cam, render, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
+  return { soltar, esc, cam, render, barreras, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

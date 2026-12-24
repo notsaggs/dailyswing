@@ -1,6 +1,7 @@
 // Física del juego. No depende de gráficos ni del navegador, así que el mismo
 // código puede correr en un servidor para volver a simular y verificar una carrera.
 import { sin, cos, atan2, hypot } from './mate.js';
+import { quema, PAUSA } from './laseres.js';
 
 export const DT = 1 / 120;
 
@@ -24,8 +25,9 @@ export const P = {
   dash: 32,             // velocidad mínima del dash
   dashDura: 0.2,
   pausaGancho: 0.3,     // segundos entre soltar y volver a engancharse
-  imanFijo: 9, margen: 2.4, arcoMin: 6, // al soltar subiendo, tras bajar arcoMin metros, y pasar a menos de margen x radio, el vuelo se curva hasta el aro
-  iman: 3.2,            // cuánto se curva el vuelo hacia el próximo aro
+  imanFijo: 2, margen: 1.12, arcoMin: 6, // al soltar subiendo, tras bajar arcoMin metros, y pasar a menos de margen x radio, el vuelo se curva hasta el aro
+  iman: 1,            // sin haber soltado bien, cuánto se curva el vuelo hacia el próximo aro, solo de costado
+  cerca: 16, alivio: 0.3, // tras soltar bien y a menos de estos metros del aro, qué parte de la caída alivia. En los demás casos nada: si pasas por debajo, no te sube
   velPiso: 14,
   salto: 11,
   roce: 0.0015,
@@ -34,6 +36,7 @@ export const P = {
   camArriba: 2.6,
 };
 
+const ANTES = { iman: 3.2, imanFijo: 9, margen: 2.4 }; // la ayuda para entrar al aro en los mapas de los primeros días
 const G = Math.PI / 180;
 
 export function direccion(yaw, pitch) {
@@ -47,7 +50,7 @@ export function crearEstado(mundo) {
     x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0,
     piso: true, gancho: null, cuerda: 0, tGancho: 0, apretado: false, saltoAntes: false, dashAntes: false,
     dash: 1, saltos: 1, tDash: 0, racha: 0, fijo: 0, tSuelto: 9,
-    aro: 0, tick: 0, empezo: false, termino: false, caidas: 0, parciales: [], eventos: [],
+    aro: 0, tick: 0, empezo: false, termino: false, caidas: 0, roto: 0, parciales: [], eventos: [],
   };
 }
 
@@ -137,9 +140,17 @@ function curvar(e, ux, uy, uz, k) {
   e.vx = x / m * v; e.vy = y / m * v; e.vz = z / m * v;
 }
 
+// La ayuda para entrar al aro: curva el vuelo hacia él, pero como mucho aliviana la caída, no te levanta
+function atraer(e, ux, uy, uz, k, alivio) {
+  const v = hypot(e.vx, e.vy, e.vz), tope = Math.min(v, e.vy + alivio * P.gravedad * DT);
+  curvar(e, ux, uy, uz, k);
+  const h = hypot(e.vx, e.vz);
+  if (e.vy > tope && h > 0.1) { const s = Math.sqrt(v * v - tope * tope) / h; e.vx *= s; e.vz *= s; e.vy = tope; }
+}
+
 // ¿La caída libre desde acá pasa cerca del próximo aro?
 function encaminado(mundo, e) {
-  const a = mundo.aros[e.aro], lim = a.r * P.margen;
+  const a = mundo.aros[e.aro], lim = a.r * (mundo.antes ? ANTES : P).margen;
   for (let t = 0.08; t < 1.8; t += 0.08)
     if (hypot(e.x + e.vx * t - a.x, e.y + e.vy * t - P.gravedad * t * t / 2 - a.y, e.z + e.vz * t - a.z) < lim) return true;
   return false;
@@ -154,6 +165,7 @@ export function paso(mundo, e, en) {
     e.empezo = true; e.eventos.push('salida');
   }
   e.tick++;
+  if (e.roto > 0) { e.roto -= DT; if (e.roto <= 0) { e.roto = 0; reaparecer(mundo, e); } return; } // explotó: el tiempo sigue corriendo
   if (en.volver) { reaparecer(mundo, e); return; }
 
   const sy = sin(en.yaw), cy = cos(en.yaw);
@@ -244,8 +256,8 @@ export function paso(mundo, e, en) {
   if (!e.piso && !e.gancho) {
     const a = mundo.aros[e.aro], ax = a.x - e.x, ay = a.y - e.y, az = a.z - e.z, m = hypot(ax, ay, az), r = hypot(e.vx, e.vy, e.vz);
     const cos = (ax * e.vx + ay * e.vy + az * e.vz) / (m * r || 1);
-    if (e.fijo > 0) { e.fijo -= DT; if (r > 8 && m > 1 && cos > 0.2) curvar(e, ax / m, ay / m, az / m, P.imanFijo * DT); }
-    else if (m < 36 && m > 1 && r > 8 && cos > 0.7) curvar(e, ax / m, ay / m, az / m, P.iman * DT);
+    if (e.fijo > 0) { e.fijo -= DT; if (r > 8 && m > 1 && cos > 0.2) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.imanFijo * DT); else atraer(e, ax / m, ay / m, az / m, P.imanFijo * DT, m < P.cerca ? P.alivio : 0); }
+    else if (m < 36 && m > 1 && r > 8 && cos > 0.7) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.iman * DT); else atraer(e, ax / m, ay / m, az / m, P.iman * DT, 0);
   }
   const v = hypot(e.vx, e.vy, e.vz);
   const f = Math.max(0, 1 - P.roce * v * DT) * (v > P.velMax && e.tDash <= 0 ? Math.max(P.velMax / v, 1 - 22 * DT / v) : 1);
@@ -299,6 +311,8 @@ export function paso(mundo, e, en) {
     if (ny > 0.6) e.piso = true;
   }
 
+  if (mundo.laseres && quema(mundo.laseres, e.x, e.y, e.z, tiempo(e))) { e.roto = PAUSA; e.vx = e.vy = e.vz = 0; e.gancho = null; e.tDash = 0; e.eventos.push('explota'); return; }
+
   // Aros, en orden
   const a = mundo.aros[e.aro];
   const sx = e.x - px, syy = e.y - py, sz = e.z - pz, l2 = sx * sx + syy * syy + sz * sz || 1e-9;
@@ -323,7 +337,7 @@ export function predecir(mundo, e, en, segundos = 1.4) {
     paso(mundo, f, mandos);
     if (f.fijo > 0) firme = true;
     if (f.aro > e.aro) return { puntos, entra: firme };
-    if (f.caidas > e.caidas || f.piso) break;
+    if (f.caidas > e.caidas || f.roto || f.piso) break;
     if (i % 10 === 0) puntos.push([f.x, f.y, f.z]);
   }
   return { puntos, entra: false };

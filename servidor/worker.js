@@ -160,7 +160,7 @@ export class Mundo extends DurableObject {
 
   mover(ws, d, o) {
     const vale = Array.isArray(o.q) && o.q.length <= 8 && o.q.every((q) => Array.isArray(q) && (q.length === 4 || q.length === 7) && q.every((v) => typeof v === 'number' && Math.abs(v) < 1e12));
-    if (vale) this.avisar(d.g, ws, { t: 'm', n: d.n, e: o.e === 1 || o.e === 2 ? o.e : 0, q: o.q, a: Number.isInteger(o.a) && o.a > 0 && o.a < 10 ? o.a : undefined }); // a: animación
+    if (vale) this.avisar(d.g, ws, { t: 'm', n: d.n, e: o.e === 1 || o.e === 2 ? o.e : 0, q: o.q, a: Number.isInteger(o.a) && o.a > 0 && o.a < 10 ? o.a : undefined, k: Number.isInteger(o.k) && o.k > 0 && o.k < 1e6 ? o.k : undefined }); // a: animación, k: su tiempo de carrera
   }
 
   // A quién está mirando cada uno. El mirado recibe cuántos son, no quiénes
