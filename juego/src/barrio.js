@@ -6,6 +6,9 @@ import { crearEfectos } from './efectos.js';
 import { crearNubes, RUIDO } from './nubes.js';
 import { crearVisibles, PARTES_CASA } from './visible.js';
 import { ESTILOS, crearPlanta } from './estilos.js';
+import { ESTILOS_NUEVOS, crearPlantaNueva } from './estilos-nuevos.js';
+import { crearMecanismos } from './mecanismos.js';
+import { crearDecorado } from './decorado.js';
 import { crearBarreras } from './barreras.js';
 import { crearAutomatico } from './calidad.js';
 import { T } from './idioma.js';
@@ -13,13 +16,13 @@ import { T } from './idioma.js';
 // antes: la escena anterior, ya soltada, cuando se cambia de mapa sin recargar la página
 export function crearEscena(mundo, lienzo, antes) {
   const r = azar(mundo.semilla + 'deco'), entre = (a, b) => a + (b - a) * r(), elegir = (l) => l[Math.floor(r() * l.length)];
-  const E = ESTILOS[mundo.tema], L = elegir(E.luces), F = elegir(E.familias), HOJAS = E.hojas, noche = !!E.oscuro, col = (h) => new THREE.Color(h), v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const E = ESTILOS[mundo.tema] || ESTILOS_NUEVOS[mundo.tema], L = elegir(E.luces), F = elegir(E.familias), HOJAS = E.hojas, noche = !!E.oscuro, col = (h) => new THREE.Color(h), v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const giro = r() * 1.2 - 0.6, dirSol = v3(Math.sin(giro) * 0.8, L.altura, -Math.cos(giro) * 0.8).normalize(); // hacia adelante, para el contraluz
 
   const render = antes?.render ?? new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
   render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFShadowMap; render.info.autoReset = false;
   const esc = new THREE.Scene(), cam = antes?.cam ?? new THREE.PerspectiveCamera(70, 1, 0.3, 1700);
-  const niebla = col(L.bajo).lerp(col(L.medio), 0.45); esc.fog = new THREE.FogExp2(niebla, 0.0026);
+  const niebla = col(L.bajo).lerp(col(L.medio), 0.45); esc.fog = new THREE.FogExp2(niebla, E.niebla || 0.0026);
   esc.add(new THREE.HemisphereLight(col(L.sombra).lerp(col('#ffffff'), 0.45), col(L.bajo).multiplyScalar(0.75), noche ? 2.6 : 2.1));
   const sol = new THREE.DirectionalLight(L.sol, noche ? 2.6 : 4.3); esc.add(sol, sol.target);
   const relleno = new THREE.DirectionalLight(col(L.sombra).lerp(col('#ffffff'), 0.3), 0.75); relleno.position.set(-dirSol.x, 0.5, -dirSol.z); esc.add(relleno);
@@ -37,17 +40,17 @@ export function crearEscena(mundo, lienzo, antes) {
       void main(){ vec3 d = normalize(vP); float h = d.y, s = max(dot(d, uDir), 0.);
         vec3 c = mix(uBajo, uMedio, smoothstep(-.02, .22, h)); c = mix(c, uAlto, smoothstep(.12, .7, h)); c = mix(uNiebla, c, smoothstep(-.03, .07, h));
         c += uSol * (pow(s, 6.) * .28 + pow(s, 60.) * .5) * ${noche ? '.45' : '1.'};
-        ${noche ? 'if (h > .03) { vec3 g = floor(d * 190.); float e = hash2(g.xy + g.z * 17.3); vec3 q = fract(d * 190.) - .5; c += vec3(.9, .95, 1.2) * step(.9965, e) * smoothstep(.45, .1, length(q)) * (.7 + .5 * sin(uT * 2. + e * 9000.)) * smoothstep(.03, .3, h) * 1.6; }' : ''}
-        if (h > .02) { // cirros finos, estirados por el viento
+        ${noche && E.cielo !== 'liso' ? 'if (h > .03) { vec3 g = floor(d * 190.); float e = hash2(g.xy + g.z * 17.3); vec3 q = fract(d * 190.) - .5; c += vec3(.9, .95, 1.2) * step(.9965, e) * smoothstep(.45, .1, length(q)) * (.7 + .5 * sin(uT * 2. + e * 9000.)) * smoothstep(.03, .3, h) * 1.6; }' : ''}
+        if (h > ${E.cielo === 'liso' ? '9.' : '.02'}) { // cirros finos, estirados por el viento
           vec2 p = d.xz / (h + .16); p = vec2(p.x * .8 + p.y * .6, (p.y * .8 - p.x * .6) * 2.6); p += (fbm(p * .7) - .5) * 1.6;
           float n = fbm(p * 1.1 + uT * .005), m = smoothstep(.5, .85, n) * smoothstep(.03, .25, h);
           c = mix(c, uNube * 1.08 + uSol * pow(s, 4.) * .6, m * .6); }
-        c += uSol * smoothstep(${noche ? '.9965, .9969' : '.9982, .9988'}, s) * ${noche ? '(1.9 - .5 * fbm(d.xy * 40.))' : '9.'};
+        ${E.cielo === 'liso' ? '//' : ''} c += uSol * smoothstep(${noche ? '.9965, .9969' : '.9982, .9988'}, s) * ${noche ? '(1.9 - .5 * fbm(d.xy * 40.))' : '9.'};
         gl_FragColor = vec4(c, 1.); }`,
   }));
   domo.frustumCulled = false; domo.renderOrder = 9; // al final de lo opaco: solo se pinta donde se ve
   esc.add(domo);
-  const nubes = crearNubes(esc, mundo, u, r);
+  const nubes = crearNubes(esc, mundo, u, r, E);
 
   const pintar = (geo, c) => { const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count, k = col(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   const lam = (o = {}) => new THREE.MeshLambertMaterial(o);
@@ -92,7 +95,7 @@ export function crearEscena(mundo, lienzo, antes) {
   const balconDe = (fino) => mergeGeometries([caj(2.5, 0.16, 1.2, 0, 0, 0.58, '#f3dfc2'), caj(2.5, 0.07, 0.07, 0, 0.95, 1.08, '#3a2f45'), caj(0.06, 0.07, 1.1, -1.18, 0.95, 0.55, '#3a2f45'), caj(0.06, 0.07, 1.1, 1.18, 0.95, 0.55, '#3a2f45'), ...barrotes,
     caj(1.5, 0.26, 0.28, 0, 0.2, 1.28, '#c25f3c'), hojaG(0.28, -0.5, 0.45, 1.3, '#5f9a4a', fino), hojaG(0.32, 0, 0.48, 1.32, '#6fae52', fino), hojaG(0.27, 0.5, 0.44, 1.3, '#5f9a4a', fino), hojaG(0.12, -0.25, 0.68, 1.42, '#ff7d8f', fino), hojaG(0.12, 0.3, 0.66, 1.44, '#ffd0dc', fino)]);
   const toldo = mergeGeometries(Array.from({ length: 6 }, (_, i) => pintar(new THREE.BoxGeometry(0.42, 0.07, 1.3).rotateX(0.55).translate(-1.05 + i * 0.42, 0, 0.55), i % 2 ? '#ffffff' : '#8a8a8a')));
-  const balcones = [], toldos = [], tanques = [], troncos = [], copas = [], matas = [], techos = [], capas = [], aleros = [], carteles = [], tropa = E.balcones || E.toldos || E.carteles, planta = crearPlanta(E.planta, pintar, deforma);
+  const balcones = [], toldos = [], tanques = [], troncos = [], copas = [], matas = [], techos = [], capas = [], aleros = [], carteles = [], tropa = E.balcones || E.toldos || E.carteles, planta = ESTILOS[mundo.tema] ? crearPlanta(E.planta, pintar, deforma) : crearPlantaNueva(E.planta, pintar);
   const arbol = (g, x, y, z, s, c) => { const a = r() * 6.28; troncos.push({ g, m: matriz(x, y + 0.9 * s, z, a, s) }); copas.push({ g, c, m: matriz(x, y + 2.7 * s, z, a, s * entre(0.9, 1.15)) }); };
   for (const [ic, c] of casas.entries()) {
     const top = c.y + c.hy, verde = c.tipo === 'terraza' || c.tipo === 'salida';
@@ -130,7 +133,9 @@ export function crearEscena(mundo, lienzo, antes) {
   if (carteles.length) { const l = (w, h, y, z) => pintar(new THREE.BoxGeometry(0.34, h, w).translate(0, y, 1 + z), '#ffffff');
     muchas(mergeGeometries([pintar(new THREE.BoxGeometry(0.26, 5.4, 1.7).translate(0, 0, 1), '#14122e'), l(1, 0.22, 2.1, 0), l(0.22, 0.9, 1.55, -0.4), l(1, 0.22, 0.75, 0), l(0.22, 1, 0.1, 0.35), l(0.9, 0.22, -0.55, 0), l(0.22, 0.9, -1.15, -0.3), l(1, 0.22, -1.75, 0), l(0.3, 0.3, -2.25, 0.2)]), new THREE.MeshBasicMaterial({ vertexColors: true, color: col('#ffffff').multiplyScalar(2.1) }), carteles, { proyecta: false, detalle: 1 }); }
   const mece = (m) => { m.onBeforeCompile = (s) => { s.uniforms.uT = u.uT; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz += sin(uT * 1.7 + instanceMatrix[3].x * .3 + position.y) * .03 * (position.y + 1.);'); }; return m; };
-  muchas(planta.copa, mece(lam({ vertexColors: !!planta.pintada, side: planta.dosLados ? THREE.DoubleSide : THREE.FrontSide })), copas, { aire: 0.5 });
+  const matCopa = lam({ vertexColors: !!planta.pintada, side: planta.dosLados ? THREE.DoubleSide : THREE.FrontSide });
+  if (planta.brilla) matCopa.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .55;'); }; else if (!planta.rigida) mece(matCopa);
+  muchas(planta.copa, matCopa, copas, { aire: 0.5 });
   muchas(deforma(new THREE.SphereGeometry(1, 8, 6), 0.2), lam(), matas, { proyecta: false, detalle: 2 });
 
   // Ropa tendida y guirnaldas de luces entre vecinos
@@ -173,9 +178,14 @@ export function crearEscena(mundo, lienzo, antes) {
   const gajos = (k) => mergeGeometries(Array.from({ length: 6 }, (_, i) => new THREE.LatheGeometry(perfil, 4, (i * 2 + k) * Math.PI / 6, Math.PI / 6)));
   const colG = ['#e8503a', '#2f8f9a', '#f0a531', '#d9628b', '#4a6fc0'], pos = (g, y = 0) => matriz(g.x, g.y + y, g.z), tintes = mundo.globos.map(() => elegir(colG));
   const seda = () => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: noche ? '#ff9a4a' : L.sol, emissiveIntensity: noche ? 0.42 : 0.16 });
-  muchas(gajos(0), seda(), mundo.globos.map((g, i) => ({ g: 'g' + i, c: tintes[i], m: pos(g, 2.3) }))); muchas(gajos(1), seda(), mundo.globos.map((g, i) => ({ g: 'g' + i, c: '#fff0d6', m: pos(g, 2.3) })));
-  muchas(mergeGeometries([0, 1, 2, 3].map((i) => new THREE.CylinderGeometry(0.035, 0.035, 1.6, 4).rotateZ(0.25).translate(0.6, 1.55, 0).rotateY(i * Math.PI / 2))), lam({ color: '#4a3550' }), mundo.globos.map((g, i) => ({ g: 'g' + i, m: pos(g) })));
-  muchas(new THREE.TorusGeometry(0.85, 0.17, 10, 28), new THREE.MeshBasicMaterial({ color: col('#ffbe4d').multiplyScalar(1.9) }), mundo.globos.map((g, i) => ({ g: 'g' + i, m: pos(g) })), { recibe: false });
+  // Los que se mueven o se rompen van aparte: los dibuja mecanismos.js
+  const canasto = mergeGeometries([0, 1, 2, 3].map((i) => new THREE.CylinderGeometry(0.035, 0.035, 1.6, 4).rotateZ(0.25).translate(0.6, 1.55, 0).rotateY(i * Math.PI / 2))), anilla = new THREE.TorusGeometry(0.85, 0.17, 10, 28), luzAnilla = () => new THREE.MeshBasicMaterial({ color: col('#ffbe4d').multiplyScalar(1.9) });
+  const quietos = mundo.globos.map((g, i) => ({ g, i })).filter(({ g }) => !g.mueve && !g.fragil), cadaUno = (f) => quietos.map(({ g, i }) => ({ g: 'g' + i, ...f(g, i) }));
+  muchas(gajos(0), seda(), cadaUno((g, i) => ({ c: tintes[i], m: pos(g, 2.3) }))); muchas(gajos(1), seda(), cadaUno((g) => ({ c: '#fff0d6', m: pos(g, 2.3) })));
+  muchas(canasto, lam({ color: '#4a3550' }), cadaUno((g) => ({ m: pos(g) })));
+  muchas(anilla, luzAnilla(), cadaUno((g) => ({ m: pos(g) })), { recibe: false });
+  const telas = {}, globo = (c1, c2) => { const o = new THREE.Group(), pieza = (g, m, y = 0) => { const x = new THREE.Mesh(g, m); x.position.y = y; x.castShadow = true; o.add(x); }; telas.a ??= gajos(0); telas.b ??= gajos(1); telas.luz ??= luzAnilla(); telas.soga ??= lam({ color: '#4a3550' }); const k = [c1, c2].map((c) => (telas[c] ??= Object.assign(seda(), { color: col(c) }))); pieza(telas.a, k[0], 2.3); pieza(telas.b, k[1], 2.3); pieza(canasto, telas.soga); pieza(anilla, telas.luz); return o; };
+  const mecanismos = mundo.moviles ? crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla: E.isla }) : null, decorado = crearDecorado(esc, mundo, { u, pintar, deforma, dirSol });
 
   // ---------- Aros ----------
   const BANDA = 3.4; // el último es la meta: lleva por fuera una banda a cuadros, como una bandera de llegada
@@ -199,7 +209,7 @@ export function crearEscena(mundo, lienzo, antes) {
   });
   const AMBAR = col('#ffae2e').multiplyScalar(2.3), VERDE = col('#2cff86').multiplyScalar(2.2), TENUE = col('#ffffff').multiplyScalar(0.95);
   const pintarAros = (hechos, verde, t) => aros.forEach((a, i) => {
-    a.g.visible = i >= hechos && i < hechos + 4; if (!a.g.visible) return;
+    a.g.visible = i >= hechos && i < hechos + 4; if (!a.g.visible) return; if (mundo.aros[i].mueve) a.g.position.copy(mundo.aros[i]);
     const yo = i === hechos, c = yo ? (verde ? VERDE : AMBAR) : TENUE; a.borde.material.color.copy(c).multiplyScalar(a.brillo); a.borde.material.opacity = yo ? 1 : 0.38; a.uA.uC.value.copy(c).multiplyScalar(0.55 * a.brillo); a.uA.uA.value = yo ? 1 : 0.2; a.g.scale.setScalar(yo ? 1 + Math.sin(t * 5) * 0.015 : 1);
   });
 
@@ -214,7 +224,7 @@ export function crearEscena(mundo, lienzo, antes) {
   const onda = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: col('#ffe2a0').multiplyScalar(2), transparent: true, depthWrite: false, fog: false })); onda.visible = false; esc.add(onda); let tOnda = 1;
   const pulso = (p, dir) => { onda.position.copy(p); onda.quaternion.setFromUnitVectors(v3(0, 0, 1), dir.clone().normalize()); tOnda = 0; };
 
-  const barreras = mundo.laseres ? crearBarreras(esc, mundo) : null;
+  const barreras = mundo.laseres || mundo.trampas?.some((l) => l.tipo === 'prensa' || l.tipo === 'mordida') ? crearBarreras(esc, mundo) : null;
 
   // ---------- Niveles de gráficos ----------
   const NIVELES = [
@@ -247,7 +257,7 @@ export function crearEscena(mundo, lienzo, antes) {
 
   const foco = v3(0, 0, 0);
   function dibujar(dt, centro, t, o) {
-    u.uT.value = t; domo.position.copy(cam.position); nubes.mover(cam);
+    u.uT.value = t; domo.position.copy(cam.position); nubes.mover(cam); decorado?.mover(t, cam.position, dt);
     // La sombra sigue al jugador a saltos fijos, para que no titile
     const paso = 170 / 2048 * 8; foco.set(Math.round(centro.x / paso) * paso, Math.round(centro.y / paso) * paso, Math.round(centro.z / paso) * paso);
     sol.target.position.copy(foco); sol.position.copy(foco).addScaledVector(dirSol, 210);
@@ -264,5 +274,5 @@ export function crearEscena(mundo, lienzo, antes) {
     removeEventListener('resize', ajustar); efectos.soltar(); sol.shadow.map?.dispose();
     esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); o.skeleton?.dispose(); });
   }
-  return { soltar, esc, cam, render, barreras, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
+  return { soltar, esc, cam, render, barreras, mecanismos, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

@@ -52,6 +52,11 @@ export const tocar = {
   salta() { nota(210, 400, 0.13, 0.2); },
   golpe() { nota(130, 45, 0.18, 0.5); },
   explota(k = 1) { nota(1400, 90, 0.22, 0.3 * k, 'sawtooth'); nota(150, 32, 0.6, 0.6 * k, 'square', 0.03); nota(70, 28, 0.8, 0.6 * k, 'sine', 0.05); }, // k: más bajo si fue lejos
+  porrazo() { nota(170, 40, 0.26, 0.6); nota(620, 90, 0.12, 0.3, 'square'); },
+  rebota() { nota(190, 620, 0.16, 0.4, 'sine'); nota(330, 940, 0.2, 0.2, 'triangle', 0.05); },
+  revienta() { nota(1500, 160, 0.07, 0.45, 'square'); nota(260, 60, 0.18, 0.35); },
+  turbo() { nota(180, 1600, 0.3, 0.32, 'sawtooth'); nota(660, 1320, 0.34, 0.2, 'sine', 0.06); nota(990, 1980, 0.3, 0.12, 'sine', 0.12); },
+  corriente() { nota(240, 760, 0.45, 0.22, 'sawtooth'); nota(480, 1100, 0.5, 0.1, 'sine', 0.05); },
   caida() { nota(420, 70, 0.5, 0.28); },
   aro(i) { const f = ESCALA[i % 7]; nota(f, f, 0.4, 0.28); nota(f * 1.5, f * 1.5, 0.5, 0.16, 'sine', 0.06); },
   meta() { [523, 659, 784, 1047].forEach((f, i) => nota(f, f, 0.8, 0.24, 'triangle', i * 0.09)); },

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { rayosDe } from './laseres.js';
 
 export function crearBarreras(esc, mundo) {
-  const L = mundo.laseres, col = (h, k) => new THREE.Color(h).multiplyScalar(k), MAX = L.length * 28;
+  const L = mundo.laseres || [], col = (h, k) => new THREE.Color(h).multiplyScalar(k), MAX = Math.max(1, L.length * 28);
   const planos = L.map((l) => new THREE.Matrix4().makeRotationY(l.yaw).setPosition(l.x, l.y, l.z));
   const varias = (geo, mat, n, orden = 0) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.renderOrder = orden; m.count = 0; esc.add(m); return m; };
   const tubo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateZ(Math.PI / 2);

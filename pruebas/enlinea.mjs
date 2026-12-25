@@ -62,6 +62,7 @@ b.manda({ t: 'carrera', mapa, datos: rapida.datos }); p = await b.espera('puesto
 a.manda({ t: 'ranking', mapa }); r = await a.espera('ranking'); assert.deepEqual([r.puesto, r.total, r.top[0][0], r.conectados >= 3], [2, 2, BETO, true]);
 c.manda({ t: 'rival', mapa }); r = await c.espera('rival'); assert.equal(r.nombre, BETO, 'quien no corrió ve al mejor, no al último'); b.manda({ t: 'rival', mapa }); assert.equal((await b.espera('rival')).rastro, undefined, 'el primero corre contra el bot');
 a.manda({ t: 'ver', mapa, puesto: 1 }); r = await a.espera('ver'); assert.deepEqual([r.nombre, r.tics, r.rastro.length > 100], [BETO, rapida.tics, true]);
+await new Promise((ok) => setTimeout(ok, 2500)); // recupera el cupo de mensajes
 for (const puesto of [9, 4, 3]) a.manda({ t: 'ver', mapa, puesto }); r = await a.espera('ver'); assert.deepEqual([r.puesto, r.rastro], [3, undefined], 'solo se miran los tres primeros');
 // Global del día: más mapas primero, y con la misma cantidad, menos tiempo en total
 assert.deepEqual(p.dia, { puesto: 1, total: 2, hechos: 1 });

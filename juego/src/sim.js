@@ -2,6 +2,7 @@
 // código puede correr en un servidor para volver a simular y verificar una carrera.
 import { sin, cos, atan2, hypot } from './mate.js';
 import { quema, PAUSA } from './laseres.js';
+import { colocar, soplo, chocarTrampas, TRAS_GOLPE, impulsar, VUELVE, VIENTO } from './trampas.js';
 
 export const DT = 1 / 120;
 
@@ -93,6 +94,7 @@ const giro = (a) => atan2(sin(a), cos(a));
 // Dónde se engancharía si apretaras ahora. Los globos tienen ayuda de puntería:
 // alcanza con mirar hacia ellos en horizontal, aunque estén más arriba.
 export function buscarEnganche(mundo, e, yaw, pitch) {
+  if (mundo.moviles) colocar(mundo, tiempo(e));
   const d = direccion(yaw, pitch);
   const ojo = { x: e.x - d.x * P.camAtras, y: e.y + P.camArriba - d.y * P.camAtras, z: e.z - d.z * P.camAtras };
   let mejor = null, puntaje = Infinity;
@@ -101,6 +103,7 @@ export function buscarEnganche(mundo, e, yaw, pitch) {
     const px = a.x - e.x, py = a.y - e.y, pz = a.z - e.z;
     const dist = hypot(px, py, pz);
     if (dist > P.alcance || dist < 5 || py < 1) continue;
+    if (a.fragil && e.reventado?.[0] === i && tiempo(e) - e.reventado[1] < VUELVE) continue; // recién explotó
     const ex = a.x - ojo.x, ey = a.y - ojo.y, ez = a.z - ojo.z;
     const dy = Math.abs(giro(atan2(-ex, -ez) - yaw));
     const dp = atan2(ey, hypot(ex, ez)) - pitch;
@@ -133,7 +136,7 @@ function reaparecer(mundo, e) {
     e.x = mundo.inicio.x; e.y = mundo.inicio.y; e.z = mundo.inicio.z;
     e.vx = e.vy = e.vz = 0;
   }
-  e.gancho = null; e.dash = e.saltos = 1; e.tDash = 0; e.racha = 0; e.fijo = 0; e.caidas++;
+  e.gancho = null; e.dash = e.saltos = 1; e.tDash = 0; e.racha = 0; e.fijo = 0; e.caidas++; if (e.turbo) e.turbo = 0;
   e.eventos.push('caida');
 }
 
@@ -156,8 +159,8 @@ function curvar(e, ux, uy, uz, k) {
 }
 
 // La ayuda para entrar al aro: curva el vuelo hacia él, pero como mucho aliviana la caída, no te levanta
-function atraer(e, ux, uy, uz, k, alivio) {
-  const v = hypot(e.vx, e.vy, e.vz), tope = Math.min(v, e.vy + alivio * P.gravedad * DT);
+function atraer(e, ux, uy, uz, k, alivio, g) {
+  const v = hypot(e.vx, e.vy, e.vz), tope = Math.min(v, e.vy + alivio * g * DT);
   curvar(e, ux, uy, uz, k);
   const h = hypot(e.vx, e.vz);
   if (e.vy > tope && h > 0.1) { const s = Math.sqrt(v * v - tope * tope) / h; e.vx *= s; e.vz *= s; e.vy = tope; }
@@ -165,9 +168,9 @@ function atraer(e, ux, uy, uz, k, alivio) {
 
 // ¿La caída libre desde acá pasa cerca del próximo aro?
 function encaminado(mundo, e) {
-  const a = mundo.aros[e.aro], lim = a.r * (mundo.antes ? ANTES : P).margen;
+  const a = mundo.aros[e.aro], lim = a.r * (mundo.antes ? ANTES : P).margen, g = mundo.gravedad ?? P.gravedad;
   for (let t = 0.08; t < 1.8; t += 0.08)
-    if (hypot(e.x + e.vx * t - a.x, e.y + e.vy * t - P.gravedad * t * t / 2 - a.y, e.z + e.vz * t - a.z) < lim) return true;
+    if (hypot(e.x + e.vx * t - a.x, e.y + e.vy * t - g * t * t / 2 - a.y, e.z + e.vz * t - a.z) < lim) return true;
   return false;
 }
 
@@ -180,6 +183,7 @@ export function paso(mundo, e, en) {
     e.empezo = true; e.eventos.push('salida');
   }
   e.tick++;
+  const seg = tiempo(e), gravedad = mundo.gravedad ?? P.gravedad; if (mundo.moviles) colocar(mundo, seg);
   if (e.roto > 0) { e.roto -= DT; if (e.roto <= 0) { e.roto = 0; reaparecer(mundo, e); } return; } // explotó: el tiempo sigue corriendo
   if (en.volver) { reaparecer(mundo, e); return; }
 
@@ -187,6 +191,13 @@ export function paso(mundo, e, en) {
   let wx = -sy * en.adelante + cy * en.lado, wz = -cy * en.adelante - sy * en.lado;
   const wm = hypot(wx, wz);
   if (wm > 1) { wx /= wm; wz /= wm; }
+
+  // Colgado de un globo que se mueve, el enganche va con él. Uno frágil aguanta un rato y explota
+  if (e.gancho?.globo >= 0 && mundo.moviles) {
+    const g = e.gancho, a = mundo.globos[g.globo];
+    if (a.mueve) { const x = a.x - g.x, y = a.y - g.y, z = a.z - g.z; g.x = a.x; g.y = a.y; g.z = a.z; g.gx += x; g.gz += z; g.vx = x / DT; g.vy = y / DT; g.vz = z / DT; }
+    if (a.fragil && e.tGancho > a.fragil) { e.reventado = [g.globo, seg]; e.gancho = null; e.eventos.push('revienta'); }
+  }
 
   // Enganchar y soltar. Si aprietas durante la pausa, se engancha apenas termina
   if (!e.gancho) e.tSuelto += DT; else e.tSuelto = 0;
@@ -267,15 +278,18 @@ export function paso(mundo, e, en) {
     const ahora = hypot(e.vx, e.vz), tope = Math.max(antes, P.velAire);
     if (ahora > tope) { e.vx *= tope / ahora; e.vz *= tope / ahora; }
   }
-  if (e.tDash > 0) e.tDash -= DT; else e.vy -= P.gravedad * DT;
+  if (e.tDash > 0) e.tDash -= DT; else e.vy -= gravedad * DT;
+  if (mundo.trampas) { const s = soplo(mundo, e); if (s) { e.vy += s * (e.gancho ? 0.45 : 1) * DT; if (e.vy > VIENTO.tope) e.vy = Math.max(VIENTO.tope, e.vy - s * DT); } }
   if (!e.piso && !e.gancho) {
     const a = mundo.aros[e.aro], ax = a.x - e.x, ay = a.y - e.y, az = a.z - e.z, m = hypot(ax, ay, az), r = hypot(e.vx, e.vy, e.vz);
     const cos = (ax * e.vx + ay * e.vy + az * e.vz) / (m * r || 1);
-    if (e.fijo > 0) { e.fijo -= DT; if (r > 8 && m > 1 && cos > 0.2) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.imanFijo * DT); else atraer(e, ax / m, ay / m, az / m, P.imanFijo * DT, m < P.cerca ? P.alivio : 0); }
-    else if (m < 36 && m > 1 && r > 8 && cos > 0.7) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.iman * DT); else atraer(e, ax / m, ay / m, az / m, P.iman * DT, 0);
+    if (e.fijo > 0) { e.fijo -= DT; if (r > 8 && m > 1 && cos > 0.2) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.imanFijo * DT); else atraer(e, ax / m, ay / m, az / m, P.imanFijo * DT, m < P.cerca ? P.alivio : 0, gravedad); }
+    else if (m < 36 && m > 1 && r > 8 && cos > 0.7) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.iman * DT); else atraer(e, ax / m, ay / m, az / m, P.iman * DT, 0, gravedad);
   }
+  let tope = P.velMax;
+  if (mundo.trampas) { if (e.turbo > 0) { e.turbo -= DT; tope = 64; } const q = impulsar(mundo, e, seg); if (q) e.eventos.push(q); }
   const v = hypot(e.vx, e.vy, e.vz);
-  const f = Math.max(0, 1 - P.roce * v * DT) * (v > P.velMax && e.tDash <= 0 ? Math.max(P.velMax / v, 1 - 22 * DT / v) : 1);
+  const f = Math.max(0, 1 - P.roce * v * DT) * (v > tope && e.tDash <= 0 ? Math.max(tope / v, 1 - 22 * DT / v) : 1);
   e.vx *= f; e.vy *= f; e.vz *= f;
 
   const px = e.x, py = e.y, pz = e.z;
@@ -292,7 +306,7 @@ export function paso(mundo, e, en) {
     if (m > e.cuerda) {
       const nx = dx / m, ny = dy / m, nz = dz / m, k = e.cuerda;
       e.x = g.gx + nx * k; e.y = g.y + ny * k; e.z = g.gz + nz * k;
-      const vr = e.vx * nx + e.vy * ny + e.vz * nz;
+      let vr = e.vx * nx + e.vy * ny + e.vz * nz; if (g.vx !== undefined) vr -= g.vx * nx + g.vy * ny + g.vz * nz;
       // La cuerda que se acorta también arrastra hacia el enganche
       const quita = vr + P.recoger;
       if (quita > 0) {
@@ -326,6 +340,12 @@ export function paso(mundo, e, en) {
     if (ny > 0.6) e.piso = true;
   }
 
+  if (mundo.trampas) {
+    const que = chocarTrampas(mundo, e, seg, P.radio);
+    if (que === 'aplasta') { e.roto = PAUSA; e.vx = e.vy = e.vz = 0; e.gancho = null; e.tDash = 0; e.eventos.push('explota'); return; }
+    if (que === 'toca') e.eventos.push('golpe');
+    else if (que) { const v = hypot(e.vx, e.vy, e.vz), k = v > TRAS_GOLPE[que] ? TRAS_GOLPE[que] / v : 1; e.vx *= k; e.vy *= k; e.vz *= k; e.gancho = null; e.fijo = e.tDash = 0; if (que === 'rebota') e.dash = e.saltos = 1; else e.racha = 0; e.eventos.push(que); }
+  }
   if (mundo.laseres && quema(mundo.laseres, e.x, e.y, e.z, tiempo(e))) { e.roto = PAUSA; e.vx = e.vy = e.vz = 0; e.gancho = null; e.tDash = 0; e.eventos.push('explota'); return; }
 
   // Aros, en orden

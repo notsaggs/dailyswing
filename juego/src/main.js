@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
 import { quema } from './laseres.js';
+import { chocarTrampas, colocar } from './trampas.js';
 import { mapaDelDia, fechaHoy, numeroDia, foto, partes, fechaDe, clavesDe, ahora, ajustarReloj, DIA, MAPAS, temaDe } from './mapa.js';
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
@@ -74,7 +75,7 @@ const yo = crearPersonaje(elenco);
 const fBot = crearPersonaje(elenco, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(elenco, { fantasma: '#ffffff' });
 let miEstilo; const vestir = (a) => { yo.vestir(a); fMio.vestir(a); miEstilo = estiloNombre(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
-const rivales = crearRivales(elenco, cam, $('nombres'), (p, t) => !!mundo.laseres && [0, 0.05, 0.1, 0.15, 0.2].some((a) => quema(mundo.laseres, p.x, p.y, p.z, t - a, 1.6)), (j) => { vista.barreras.explotar(j.p, j.v); vista.estallar(j.p, j.v, 90, '#ff7a3d', 20); const d = j.p.distanceTo(cam.position); if (d < 90) sonido.tocar.explota(0.5 * (1 - d / 90)); }); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
+const rivales = crearRivales(elenco, cam, $('nombres'), (p, t) => [0, 0.05, 0.1, 0.15, 0.2].some((a) => mundo.laseres && quema(mundo.laseres, p.x, p.y, p.z, t - a, 1.6) || mundo.trampas && chocarTrampas(mundo, { x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0 }, t - a, 1.6) === 'aplasta'), (j) => { vista.barreras.explotar(j.p, j.v); vista.estallar(j.p, j.v, 90, '#ff7a3d', 20); const d = j.p.distanceTo(cam.position); if (d < 90) sonido.tocar.explota(0.5 * (1 - d / 90)); }); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
 
 let marca = marcaDe(fecha); const sabeJugar = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PREFIJO)); } catch { return false; } };
 
@@ -93,7 +94,7 @@ $('fecha').textContent = diario ? new Date(del.dia + 'T00:00:00Z').toLocaleDateS
 for (const x of document.querySelectorAll('.num-mapa')) x.textContent = del?.n; $('tabla-mapa').textContent = `${T('Map|Mapa')} ${del?.n}`; $('tabla-mapa').hidden = $('tabla-dia').hidden = !diario; for (const x of document.querySelectorAll('.num-de-mapa')) x.textContent = diario ? `${T('Map|Mapa')} ${del.n}` : '';
 if (sinMapa) $('suelto').firstElementChild.textContent = T('Today\'s maps could not load, so here is a practice one. Reload to try again. |No se pudieron cargar los mapas de hoy, así que este es de práctica. Recarga para volver a probar. ');
 $('hoy').hidden = !diario; $('suelto').hidden = diario; for (const x of document.querySelectorAll('.tema')) x.textContent = tema;
-if (mundo.nivel !== undefined) for (const x of document.querySelectorAll('.bajada .tema')) x.textContent += ', ' + [T('easy|fácil'), T('medium with a few lasers|medio, con pocos láseres'), T('hard with lots of lasers|difícil, con muchos láseres')][mundo.nivel];
+if (mundo.nivel !== undefined) for (const x of document.querySelectorAll('.bajada .tema')) x.textContent += ', ' + T((mundo.moviles ? ['easy|fácil', 'medium with some traps|medio, con algunas trampas', 'hard and full of traps|difícil, lleno de trampas'] : ['easy|fácil', 'medium with a few lasers|medio, con pocos láseres', 'hard with lots of lasers|difícil, con muchos láseres'])[mundo.nivel]);
 $('otro-mapa').textContent = diario ? T('Try a random map|Probar un mapa al azar') : T('Another random map|Otro mapa al azar'); 
 const ponerAros = () => { $('aros').innerHTML = mundo.aros.map(() => '<i></i>').join(''); }; ponerAros();
 function pintarMenu() {
@@ -365,7 +366,7 @@ function terminar() {
   $('titulo-final').textContent = t < bot.tiempo ? T('You beat the bot|Le ganaste al bot') : record && antes ? T('New personal best|Tu nuevo récord') : T('Finished|Llegaste');
   $('tiempo-final').textContent = seg(t) + ' s';
   const dif = antes ? (record ? `${seg(antes.tiempo - t)} s ${T('faster than your previous best|mejor que tu marca anterior')}` : idioma === 'es' ? `A ${seg(t - antes.tiempo)} s de tu mejor marca` : `${seg(t - antes.tiempo)} s off your best`) : T('Your first time on this map|Tu primera marca en este mapa');
-  const n = e.caidas, fallos = !n ? T('No fails|Sin fallos') : n === 1 ? T('1 fail|1 fallo') : T(`${n} fails|${n} fallos`); // caídas, láseres y vueltas al aro
+  const n = e.caidas, fallos = !n ? T('No fails|Sin fallos') : n === 1 ? T('1 fail|1 fallo') : T(`${n} fails|${n} fallos`); // caídas, explosiones y vueltas al aro
   $('detalle').textContent = `${fallos}. ${T('Bot|El bot hizo')} ${seg(bot.tiempo)} s\n${dif}`;
   $('puesto-dia').textContent = ''; enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
   $('copiar').textContent = T('Copy result|Copiar resultado');
@@ -460,6 +461,12 @@ function sucesos() {
       const s = mundo.aros[e.aro]; yaw = Math.atan2(-(s.x - e.x), -(s.z - e.z)); pitch = 0.1;
     } else if (ev === 'dash') { usoDash = true; golpeFov = 1; sonido.tocar.dash(); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffd27a', 9); }
     else if (ev === 'justo') { sonido.tocar.justo(); golpeFov = Math.max(golpeFov, 0.65); yo.voltear(); aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 18, '#ffe9b0', 7); avisar(e.racha > 1 ? `${T('Perfect!|¡Justo!')} x${e.racha}` : T('Perfect!|¡Justo!'), 'justo'); }
+    // De las trampas: golpes, rebotes e impulsos
+    else if (ev === 'porrazo') { sonido.tocar.porrazo(); golpeFov = 1; aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 40, '#ff8a5a', 13); avisar(T('Ouch!|¡Uf!'), 'mal'); }
+    else if (ev === 'rebota') { sonido.tocar.rebota(); vista.mecanismos.tocar('rebote', pos); golpeFov = Math.max(golpeFov, 0.6); aux.set(e.vx, e.vy, e.vz); if (!mundo.trampas.some((l) => l.piel === 'sombrilla')) vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffe27a', 10); }
+    else if (ev === 'revienta') { sonido.tocar.revienta(); aux.set(0, 0, 0); vista.estallar(objetivo, aux, 60, '#d9a0ff', 16); }
+    else if (ev === 'turbo') { sonido.tocar.turbo(); vista.mecanismos.tocar('turbo', pos); golpeFov = 1; destello = 0.7; aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 60, '#5cf4ff', 14); avisar(T('Boost!|¡Turbo!'), 'justo'); }
+    else if (ev === 'corriente') { sonido.tocar.corriente(); golpeFov = 1; aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 30, '#8fd8ff', 9); }
     else sonido.tocar[ev]?.();
   }
 }
@@ -577,7 +584,9 @@ function cuadro(ms) {
   }
   if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); red.quieto(); } rivales.terminar();
   const demo = estado === 'menu' || estado === 'partida', hechos = demo ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
-  vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), estado === 'pausa' ? 0 : dt, reloj);
+  const tVer = demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), quietud = estado === 'pausa' ? 0 : dt;
+  if (mundo.moviles) { const t = enCarrera && !e.termino && e.empezo ? Math.max(0, tVer - DT + Math.min(DT, acum)) : tVer; colocar(mundo, t); vista.mecanismos.dibujar(t, quietud, reloj, enCarrera ? e : null, cam.position); }
+  vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(tVer, quietud, reloj);
   destello = Math.max(0, destello - dt * 3);
   const v = e.termino && !demo ? 0 : vel.length(), k = conEfectos && estado !== 'pausa' ? Math.max(0, Math.min(1, (v - 16) / 36)) : 0;
   vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && document.hasFocus(), tranquilo: estado === 'menu' || estado === 'final' });

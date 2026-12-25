@@ -6,7 +6,8 @@ export const RUIDO = /* glsl */`
   float ruido(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p){ return ruido(p) * .5 + ruido(p * 2.1 + 7.) * .27 + ruido(p * 4.3 + 3.) * .15 + ruido(p * 8.7) * .08; }`;
 
-export function crearNubes(esc, mundo, u, r) {
+// E.sinCumulos: hay mapas sin nubes alrededor
+export function crearNubes(esc, mundo, u, r, E = {}) {
   const entre = (a, b) => a + (b - a) * r();
   // Siempre por debajo de las terrazas, que sirven para apoyarse: las lomas suben hasta unos 60 m
   const NIVEL = Math.min(...mundo.ruta.map((p) => p.y - 20), ...mundo.cajas.map((c) => c.y + c.hy)) - 68;
@@ -96,7 +97,7 @@ export function crearNubes(esc, mundo, u, r) {
     nivel(o) {
       if (o.mar !== celdas) { celdas = o.mar; tender(celdas); }
       matMar.defines = o.marSimple ? { SIMPLE: 1 } : {}; matMar.needsUpdate = true;
-      lista = o.cumulos === 1 ? copos : copos.filter((k) => k.grupo % 2); racimo.visible = o.cumulos > 0; racimo.count = lista.length; turno = 0;
+      lista = o.cumulos === 1 ? copos : copos.filter((k) => k.grupo % 2); racimo.visible = o.cumulos > 0 && !E.sinCumulos; racimo.count = lista.length; turno = 0;
     },
     mover(cam) {
       const celda = 2600 / celdas; mar.position.set(Math.round(cam.position.x / celda) * celda, 0, Math.round(cam.position.z / celda) * celda);

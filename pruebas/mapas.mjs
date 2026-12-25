@@ -1,11 +1,12 @@
 // Comprueba los mapas que vienen: que todos se puedan terminar, que la misma fecha dé siempre los mismos y que no se repita el ambiente en el día.
 import assert from 'node:assert/strict';
-import { mapaDelDia, generar, correrBot, clavesDe, temaDe, partes, comienza, CON_SEMILLA, CON_NIVELES } from '../juego/src/mapa.js';
+import { mapaDelDia, generar, correrBot, clavesDe, temaDe, partes, comienza, CON_SEMILLA, CON_NIVELES, CON_TRAMPAS, FACIL, MEDIO } from '../juego/src/mapa.js';
 import { crearEstado, paso } from '../juego/src/sim.js';
 import { PAUSA } from '../juego/src/laseres.js';
 
 for (const k of ['2026-12-23-1', '2026-12-23-5', '2026-02-30', '2026-12-23-22', 'noche-ab12', '']) assert.equal(partes(k), null, k);
 for (const k of clavesDe('2026-12-23')) assert.equal(comienza(k), Date.UTC(2026, 11, 23), 'los cuatro abren juntos'); assert.equal(temaDe('2026-12-23'), 'desierto', 'el primer mapa publicado no cambia');
+assert.deepEqual(['2026-12-23', '2026-12-24', '2026-12-25'].flatMap(clavesDe).map(temaDe).join(' '), 'desierto otono dulce volcan islas selva noche barrio nieve islas desierto otono', 'los ambientes de los días ya jugados no cambian');
 
 const DIAS = Number(process.argv[2]) || 15, DESDE = Number(process.argv[3]) || 0; // cuántos días y desde cuál
 const tiempos = [], intentos = [], costo = [];
@@ -15,7 +16,7 @@ for (let i = 0; i < DIAS; i++) {
   const t0 = performance.now();
   const semilla = comienza(fecha) < CON_SEMILLA ? '' : crypto.randomUUID(), m = mapaDelDia(fecha, semilla); // con semillas al azar, como las del servidor
   costo.push(performance.now() - t0);
-  const n = m.laseres?.length ?? 0; if (comienza(fecha) < CON_NIVELES) assert(m.antes && m.nivel === undefined && !n, 'los días ya jugados no cambian'); else assert(!m.antes && [n === 0, n === 2 || n === 3, n === 8][m.nivel], 'láseres según el nivel');
+  const n = m.laseres?.length ?? 0, q = m.trampas?.length ?? 0; if (comienza(fecha) >= CON_TRAMPAS) assert(m.nivel === FACIL ? !n && (q === 2 || q === 1 && m.tema === 'desierto') : m.nivel === MEDIO ? q === 3 && (n === 2 || n === 3) : q === 4 && n === 4, `trampas y láseres según el nivel: ${fecha} nivel ${m.nivel}, ${q} y ${n}`); else if (assert(!m.trampas, 'sin trampas antes de tiempo'), comienza(fecha) < CON_NIVELES) assert(m.antes && m.nivel === undefined && !n, 'los días ya jugados no cambian'); else assert(!m.antes && [n === 0, n === 2 || n === 3, n === 8][m.nivel], 'láseres según el nivel');
   tiempos.push(m.bot.tiempo); intentos.push(m.intento);
   if (i < 2) {
     const otra = mapaDelDia(fecha, semilla); if (semilla) assert.notDeepEqual(mapaDelDia(fecha, semilla + 'x').ruta, m.ruta, 'otra semilla, otro recorrido');

@@ -25,7 +25,7 @@ const casa = (crema, dintel, remate = '') => `
   }
   ${remate}
   c *= 1. - .3 * smoothstep(H * .55, H, v);`;
-const LISA = `bool lx = abs(vCara.x) > .5; float s = lx ? vL.z : vL.x, w = lx ? vTam.z : vTam.x, v = vTam.y - vL.y, H = vTam.y * 2., cara = vCara.x * 3. + vCara.z * 7.;`;
+export const LISA = `bool lx = abs(vCara.x) > .5; float s = lx ? vL.z : vL.x, w = lx ? vTam.z : vTam.x, v = vTam.y - vL.y, H = vTam.y * 2., cara = vCara.x * 3. + vCara.z * 7.;`;
 
 export const ESTILOS = {
   barrio: {

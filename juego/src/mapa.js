@@ -2,10 +2,11 @@
 // El primero se llama como la fecha ("2026-12-23") y los otros llevan su número ("2026-12-23-2").
 import { DT, P, crearEstado, paso, tiempo, rayo } from './sim.js';
 import { ponerLaseres } from './laseres.js';
+import { ponerTrampas, moverCosas, colocar, TIPOS } from './trampas.js';
 import { sin, cos, atan2, hypot } from './mate.js';
-import { TEMAS, NOMBRES } from './temas.js';
+import { TEMAS, PRIMEROS, NOMBRES, PROPIAS } from './temas.js';
 
-const PRIMER_DIA = Date.UTC(2026, 11, 23), SAL = 's193'; // SAL: elegida para que el primer día siga empezando en el cañón
+const PRIMER_DIA = Date.UTC(2026, 11, 23), SAL = 's193', SAL2 = 'n14590'; // elegidas: con SAL el primer día empieza en el cañón, y con SAL2 los mapas nuevos salen primero
 
 export const MAPAS = 4, DIA = 864e5;
 // El reloj del servidor manda: el de la computadora puede estar mal
@@ -23,6 +24,8 @@ export const CON_SEMILLA = Date.UTC(2026, 11, 24);
 // Desde este día los mapas tienen un nivel al azar (con más o menos láseres) y el aro atrae menos. Los anteriores no
 // cambian, para que sus tiempos sigan valiendo
 export const CON_NIVELES = Date.UTC(2026, 11, 25), FACIL = 0, MEDIO = 1, DIFICIL = 2;
+// Desde este día salen también los cinco mapas nuevos, y todos traen trampas de su temática además de los láseres
+export const CON_TRAMPAS = Date.UTC(2026, 11, 26);
 export const comienza = (clave) => Date.parse(partes(clave).dia + 'T00:00:00Z');
 export const numeroDia = (f) => Math.round((Date.parse(f.slice(0, 10) + 'T00:00:00Z') - PRIMER_DIA) / 864e5) + 1;
 
@@ -44,6 +47,11 @@ const TRAMOS = {
   ese: { puntos: [4, 4], giro: [0.42, 0.6], alterna: true },
   callejon: { puntos: [2, 3], giro: [0.05, 0.25], angosto: true },
   picada: { puntos: [2, 2], giro: [0.1, 0.35], baja: true },
+  // De los mapas nuevos
+  montana: { puntos: [4, 4], giro: [0.12, 0.3], sube: [15, -13] }, // sube y baja como una montaña rusa
+  escalera: { puntos: [3, 4], giro: [0.42, 0.56], sube: [10, 10] },
+  sima: { puntos: [3, 3], giro: [0.15, 0.4], sube: [-15, -11] },
+  recta: { puntos: [3, 4], giro: [0, 0.08] },
 };
 const ANILLOS = 9, PASO = 50;
 
@@ -58,12 +66,12 @@ function trazar(r, T) {
       ultimo = nombres[Math.floor(r() * nombres.length)];
       const t = TRAMOS[ultimo], n = Math.round(entre(...t.puntos)), g = entre(...t.giro);
       lado = r() < 0.7 ? -lado : lado;
-      for (let i = 0; i < n; i++) cola.push({ giro: g * lado * (t.alterna && i >= n / 2 ? -1 : 1), angosto: t.angosto, baja: t.baja });
+      for (let i = 0; i < n; i++) cola.push({ giro: g * lado * (t.alterna && i >= n / 2 ? -1 : 1), angosto: t.angosto, baja: t.baja, alto: t.sube?.[Math.floor(i / 2) % 2] });
     }
     const c = cola.shift();
     rumbo += c.giro;
     x -= sin(rumbo) * PASO; z -= cos(rumbo) * PASO;
-    y = Math.max(-22, Math.min(48, y + (c.baja ? entre(-13, -8) : entre(...T.sube))));
+    y = Math.max(T.fondo ?? -22, Math.min(T.techo ?? 48, y + (c.alto !== undefined ? c.alto + entre(-2, 2) : c.baja ? entre(-13, -8) : entre(...T.sube))));
     // El recorrido no puede volver a pasar por donde ya pasó
     for (let i = 0; i < pts.length - 2; i++) if (hypot(pts[i].x - x, pts[i].z - z) < 78) return null;
     pts.push({ x, y, z, rumbo, giro: c.giro, angosto: c.angosto });
@@ -73,27 +81,43 @@ function trazar(r, T) {
 
 // Los mapas diarios pasan por todas las temáticas antes de repetir, en distinto orden, y nunca hay dos
 // iguales entre cuatro seguidos. Una clave como "noche-ab12" fija la suya.
-const rondas = [];
-function ronda(k) {
-  for (let i = rondas.length; i <= k; i++) {
-    const r = azar('ronda' + SAL + i), l = [...NOMBRES], fin = rondas[i - 1]?.slice(1 - MAPAS) || [];
+const rondas = [[], []]; // la primera época, con nueve temáticas, y la segunda, con todas
+function ronda(epoca, k) {
+  const l0 = rondas[epoca], temas = epoca ? NOMBRES : PRIMEROS;
+  for (let i = l0.length; i <= k; i++) {
+    const r = azar('ronda' + (epoca ? SAL2 : SAL) + i), l = [...temas], fin = l0[i - 1]?.slice(1 - MAPAS) || (epoca ? ultimos() : []);
     for (let j = l.length - 1; j > 0; j--) { const h = Math.floor(r() * (j + 1)); [l[j], l[h]] = [l[h], l[j]]; }
     const primeros = l.filter((n) => !fin.includes(n)).slice(0, MAPAS - 1);
-    rondas.push([...primeros, ...l.filter((n) => !primeros.includes(n))]);
+    l0.push([...primeros, ...l.filter((n) => !primeros.includes(n))]);
   }
-  return rondas[k];
+  return l0[k];
 }
+const enRonda = (epoca, g) => { const n = epoca ? NOMBRES.length : PRIMEROS.length; return ronda(epoca, Math.floor(g / n))[g % n]; };
+const DESDE = Math.round((CON_TRAMPAS - PRIMER_DIA) / DIA) * MAPAS, ultimos = () => Array.from({ length: MAPAS - 1 }, (_, i) => enRonda(0, DESDE - MAPAS + 1 + i)); // cuántos mapas hubo antes, y los tres últimos
 export function temaDe(clave) {
   const pre = clave.split('-')[0], p = partes(clave), g = p && (numeroDia(p.dia) - 1) * MAPAS + p.n - 1;
   if (TEMAS[pre]) return pre;
   if (!p || g < 0 || g > 1e5) return NOMBRES[Math.floor(azar(clave + 'tema')() * NOMBRES.length)];
-  return ronda(Math.floor(g / NOMBRES.length))[g % NOMBRES.length];
+  return g < DESDE ? enRonda(0, g) : enRonda(1, g - DESDE);
 }
 
 function nivelDe(semilla) {
   if (/-laser/.test(semilla)) return DIFICIL; // para probar: "noche-laser2"
   const n = azar(semilla.replace(/\/\d+$/, '') + 'nivel')();
   return n < 0.4 ? FACIL : n < 0.75 ? MEDIO : DIFICIL;
+}
+
+// Qué trampas trae un recorrido según su nivel. Fácil: dos que no hacen explotar (o una, si el mapa solo tiene de esas).
+// Los láseres van en los tramos que quedan libres: ninguno en fácil, dos o tres en medio y todos en difícil
+const EXPLOTAN = /^(prensa|mordida):/, CUANTAS = [2, 3, 4], PARTE = [0.34, 0.67, 1];
+// Para probar: "noche-trampas1" trae todas las suyas, "noche-turbo1" una sola clase y "noche-laser1" solo láseres
+const UNA_SOLA = { aros: { aros: 6 }, globos: { globos: 12 }, fragiles: { fragiles: 12 } }, PRUEBA = new RegExp(`^[a-z]+-(${['trampas', ...TIPOS, ...Object.keys(UNA_SOLA)].join('|')})\\d*$`);
+function planDe(clave, tema, nivel) {
+  const suyas = TEMAS[tema].trampas || PROPIAS[tema], q = PRUEBA.exec(clave)?.[1], dia = partes(clave);
+  if (q) return q === 'trampas' ? suyas : { ...UNA_SOLA[q] ?? { tipos: [suyas.tipos.find((t) => t.startsWith(q + ':')) ?? q], cuantas: 6 }, globo: suyas.globo };
+  if (/-laser/.test(clave) || dia && comienza(clave) < CON_TRAMPAS) return null;
+  const suaves = suyas.tipos.filter((t) => !EXPLOTAN.test(t)), parte = (n) => n && Math.max(1, Math.round(n * PARTE[nivel]));
+  return { ...suyas, ...nivel === FACIL ? { tipos: suaves.length ? suaves : suyas.tipos, cuantas: suaves.length ? CUANTAS[0] : 1 } : { cuantas: CUANTAS[nivel] }, aros: parte(suyas.aros), fragiles: parte(suyas.fragiles) };
 }
 
 export function generar(semilla) {
@@ -118,12 +142,14 @@ export function generar(semilla) {
       aros.push({ x: b.x, y: b.y, z: b.z, r: ult ? 13.5 : 12.5, yaw: b.rumbo + (pts[i + 1]?.giro ?? 0) / 2 });
     }
   }
-  const ruta = pts.map(({ x, y, z }) => ({ x, y, z }));
+  const ruta = pts.map(({ x, y, z }) => ({ x, y, z })), clave = semilla.split(/[~/]/)[0], nivel = nivelDe(semilla), plan = planDe(clave, tema, nivel), rt = plan && azar(semilla + 'trampas');
+  const moviles = plan && moverCosas(plan, aros, globos, pts, rt), trampas = plan && ponerTrampas(plan, pts, rt);
 
   // Ni la ruta ni el atajo directo entre aros pueden quedar tapados
   const tramosLibres = [];
   for (let i = 1; i < ruta.length; i++) tramosLibres.push([ruta[i - 1], ruta[i], 11]);
   [inicio, ...aros].forEach((a, i, l) => { if (i) tramosLibres.push([l[i - 1], a, 8]); });
+  if (plan) for (const o of [...trampas, ...aros.filter((a) => a.mueve)]) tramosLibres.push([o, o, 24]);
   const libre = (c) => tramosLibres.every(([a, b, margen]) => {
     for (let t = 0; t <= 1; t += 0.05) {
       const dx = Math.max(0, Math.abs(a.x + (b.x - a.x) * t - c.x) - c.hx), dz = Math.max(0, Math.abs(a.z + (b.z - a.z) * t - c.z) - c.hz);
@@ -133,7 +159,7 @@ export function generar(semilla) {
   });
   const separada = (c) => cajas.every((o) =>
     Math.abs(o.x - c.x) > o.hx + c.hx + 3 || Math.abs(o.z - c.z) > o.hz + c.hz + 3 || Math.abs(o.y - c.y) > o.hy + c.hy + 8);
-  const tapaGlobo = (c) => globos.some((g) => Math.abs(g.x - c.x) < c.hx + 5 && Math.abs(g.z - c.z) < c.hz + 5);
+  const tapaGlobo = (c) => globos.some((g) => { const m = g.mueve ? 14 : 5; return Math.abs(g.x - c.x) < c.hx + m && Math.abs(g.z - c.z) < c.hz + m; });
 
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], m = hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / m, uz = (b.z - a.z) / m;
@@ -152,14 +178,19 @@ export function generar(semilla) {
         x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t - entre(26, 31),
         hx: entre(6, 9), hy: 5, hz: entre(6, 9), tipo: 'terraza',
       };
-      if (separada(c)) cajas.push(c);
+      if (separada(c) && !(trampas && trampas.some((o) => hypot(o.x - c.x, o.z - c.z) < 36))) cajas.push(c); // debajo de una trampa no va nada
     }
   }
   const mundo = { semilla, tema, inicio, cajas, globos, aros, ruta };
-  const clave = semilla.split(/[~/]/)[0];
   if (partes(clave) && comienza(clave) < CON_NIVELES) { mundo.antes = true; return mundo; }
-  mundo.nivel = nivelDe(semilla);
-  if (mundo.nivel) mundo.laseres = ponerLaseres(pts, azar(semilla + 'laser'), mundo.nivel === DIFICIL, (p, dx, dz) => Math.min(...[-14, -7, 0, 7, 14].map((h) => rayo(mundo, p.x, p.y + h, p.z, { x: dx, y: 0, z: dz }, 20))));
+  if (T.gravedad) mundo.gravedad = T.gravedad;
+  if (plan) { mundo.moviles = moviles; mundo.globo = plan.globo; if (trampas.length) mundo.trampas = trampas; colocar(mundo, 0); if (PRUEBA.test(clave)) return mundo; }
+  mundo.nivel = nivel;
+  if (nivel) {
+    const rl = azar(semilla + 'laser'), ancho = (p, dx, dz) => Math.min(...[-14, -7, 0, 7, 14].map((h) => rayo(mundo, p.x, p.y + h, p.z, { x: dx, y: 0, z: dz }, 20)));
+    mundo.laseres = ponerLaseres(pts, rl, !!plan || nivel === DIFICIL, ancho);
+    if (plan) { mundo.laseres = mundo.laseres.filter((l) => !trampas.some((o) => o.x === l.x && o.z === l.z)); if (nivel === MEDIO) for (let sobran = mundo.laseres.length - (rl() < 0.5 ? 2 : 3); sobran > 0; sobran--) mundo.laseres.splice(Math.floor(rl() * mundo.laseres.length), 1); }
+  }
   return mundo;
 }
 
@@ -179,6 +210,7 @@ export function correrBot(mundo, ancho = 3) {
   let suma = 0, antes = mundo.inicio;
   for (const a of aros) { suma += hypot(a.x - antes.x, a.y - antes.y, a.z - antes.z); hasta.push(suma); antes = a; }
   const nota = (e) => {
+    if (mundo.moviles) colocar(mundo, tiempo(e));
     if (e.termino) return suma + 60 - tiempo(e) * 26;
     const a = aros[e.aro], dx = a.x - e.x, dy = a.y - e.y, dz = a.z - e.z, d = hypot(dx, dy, dz) || 1;
     return hasta[e.aro] - d + (e.vx * dx + e.vz * dz) / d * 0.7 + Math.min(0, e.y - a.y + 4) * 0.7 - tiempo(e) * 26;
