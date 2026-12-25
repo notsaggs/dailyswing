@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three'; // viene en el mismo archivo: herramientas/preparar.mjs
 import { azar } from './mapa.js';
+import { P } from './sim.js';
 import { crearEfectos } from './efectos.js';
 import { crearNubes, RUIDO } from './nubes.js';
 import { crearVisibles, PARTES_CASA } from './visible.js';
@@ -189,7 +190,7 @@ export function crearEscena(mundo, lienzo, antes) {
   const mecanismos = mundo.moviles ? crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla: E.isla, vis }) : null, decorado = crearDecorado(esc, mundo, { u, pintar, deforma, dirSol, vis }); vis.agrupar();
 
   // ---------- Aros ----------
-  const BANDA = 3.4; // el último es la meta: lleva por fuera una banda a cuadros, como una bandera de llegada
+  const BANDA = P.banda; // el último es la meta: lleva por fuera una banda a cuadros, como una bandera de llegada
   const aros = mundo.aros.map((a, i, l) => {
     const meta = i === l.length - 1;
     const g = new THREE.Group(); g.position.set(a.x, a.y, a.z); g.rotation.y = a.yaw; esc.add(g);

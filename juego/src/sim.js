@@ -29,6 +29,7 @@ export const P = {
   imanFijo: 0.6, margen: 1.12, arcoMin: 6, // al soltar subiendo, tras bajar arcoMin metros, y pasar a menos de margen x radio, el vuelo se curva hasta el aro
   iman: 0.25,         // sin haber soltado bien, cuánto se curva el vuelo hacia el próximo aro, solo de costado
   cerca: 16, alivio: 0.2, // tras soltar bien y a menos de estos metros del aro, qué parte de la caída alivia. En los demás casos nada: si pasas por debajo, no te sube
+  toque: 2, banda: 3.4, // el aro también cuenta si lo tocas: a menos de estos metros de lo dibujado. La meta lleva una banda por fuera
   velPiso: 14,
   salto: 11,
   roce: 0.0015,
@@ -166,6 +167,14 @@ function atraer(e, ux, uy, uz, k, alivio, g) {
   curvar(e, ux, uy, uz, k);
   const h = hypot(e.vx, e.vz);
   if (e.vy > tope && h > 0.1) { const s = Math.sqrt(v * v - tope * tope) / h; e.vx *= s; e.vz *= s; e.vy = tope; }
+}
+
+// ¿Está tocando el aro? Sin esto, pasar con el centro del cuerpo apenas por fuera del borde no contaba
+function toca(e, a, meta) {
+  const x = e.x - a.x, y = e.y - a.y, z = e.z - a.z, r = a.r + (meta ? P.banda : 0), d2 = x * x + y * y + z * z;
+  if (d2 > (r + P.toque) * (r + P.toque)) return false;
+  const n = x * sin(a.yaw) + z * cos(a.yaw);
+  return hypot(Math.max(0, Math.sqrt(Math.max(0, d2 - n * n)) - r), n) < P.toque;
 }
 
 // ¿La caída libre desde acá pasa cerca del próximo aro?
@@ -357,7 +366,7 @@ export function paso(mundo, e, en) {
   const a = mundo.aros[e.aro];
   const sx = e.x - px, syy = e.y - py, sz = e.z - pz, l2 = sx * sx + syy * syy + sz * sz || 1e-9;
   const t = Math.max(0, Math.min(1, ((a.x - px) * sx + (a.y - py) * syy + (a.z - pz) * sz) / l2));
-  if (hypot(px + sx * t - a.x, py + syy * t - a.y, pz + sz * t - a.z) < a.r) {
+  if (hypot(px + sx * t - a.x, py + syy * t - a.y, pz + sz * t - a.z) < a.r || !mundo.sinToque && toca(e, a, e.aro === mundo.aros.length - 1)) {
     e.dash = e.saltos = 1; e.fijo = 0;
     e.aro++; e.parciales.push(tiempo(e));
     if (e.aro === mundo.aros.length) { e.termino = true; e.gancho = null; e.eventos.push('meta'); return; }

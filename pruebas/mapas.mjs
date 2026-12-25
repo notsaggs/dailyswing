@@ -1,7 +1,7 @@
 // Comprueba los mapas que vienen: que todos se puedan terminar, que la misma fecha dé siempre los mismos y que no se repita el ambiente en el día.
 import assert from 'node:assert/strict';
 import { mapaDelDia, generar, correrBot, clavesDe, temaDe, partes, comienza, CON_SEMILLA, CON_NIVELES, CON_TRAMPAS, FACIL, MEDIO } from '../juego/src/mapa.js';
-import { crearEstado, paso } from '../juego/src/sim.js';
+import { P, crearEstado, paso } from '../juego/src/sim.js';
 import { PAUSA } from '../juego/src/laseres.js';
 
 for (const k of ['2026-12-23-1', '2026-12-23-5', '2026-02-30', '2026-12-23-22', 'noche-ab12', '']) assert.equal(partes(k), null, k);
@@ -31,6 +31,16 @@ for (let i = 0; i < DIAS; i++) {
   for (let k = 0; k < 200 && !e.caidas; k++) { paso(m, e, en); if (e.eventos.includes('explota')) explota++; else if (explota) espera++; }
   assert.deepEqual([explota, e.caidas, e.aro, Math.abs(espera / 120 - PAUSA) < 0.02], [1, 1, i + 1, true]); assert(Math.hypot(e.x - m.aros[i].x, e.z - m.aros[i].z) < 1, 'vuelve al último aro');
   const c = [0, 0, 0]; for (let k = 0; k < 300; k++) c[generar(`noche-n${k}/0`).nivel]++; assert(c[0] > c[2] && c[1] > 60 && c[2] > 45, 'los tres niveles: ' + c);
+}
+// Tocar un aro alcanza, aunque el centro del cuerpo pase por fuera del borde. En la meta cuenta también la banda a cuadros. De más lejos, no
+{
+  const m = generar('toque/0'), ult = m.aros.length - 1; m.cajas = []; m.trampas = m.moviles = m.laseres = undefined; for (const a of m.aros) delete a.mueve;
+  const pasa = (i, lejos, mundo = m) => {
+    const a = m.aros[i], s = Math.sin(a.yaw), c = Math.cos(a.yaw), e = crearEstado(m), en = { yaw: a.yaw, pitch: 0, adelante: 0, lado: 0 };
+    return [[c, 0, -s], [-c, 0, s], [0, 1, 0]].map(([x, y, z]) => { const f = { ...e, parciales: [], eventos: [], empezo: true, piso: false, aro: i, x: a.x + x * (a.r + lejos) + s * 6, y: a.y + y * (a.r + lejos), z: a.z + z * (a.r + lejos) + c * 6, vx: -s * 40, vy: 3.4, vz: -c * 40, fijo: 0 }; for (let k = 0; k < 36; k++) paso(mundo, f, en); return f.aro > i; });
+  };
+  assert.deepEqual([pasa(3, 1.5), pasa(3, 2.6), pasa(ult, P.banda + 1.5), pasa(ult, P.banda + 2.6)], [[true, true, true], [false, false, false], [true, true, true], [false, false, false]]);
+  assert.deepEqual([pasa(3, -1, { ...m, sinToque: true }), pasa(3, 1.5, { ...m, sinToque: true })], [[true, true, true], [false, false, false]], 'la regla de antes, para quien no recargó');
 }
 let sinCaidas = 0;
 for (let i = 0; i < 60 && !DESDE; i++) { const b = correrBot(generar('prueba' + i)); if (b.termino) sinCaidas++; }

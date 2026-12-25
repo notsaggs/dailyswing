@@ -42,6 +42,8 @@ async function kofi(req, env) {
   return new Response('ok');
 }
 // Del correo de quien paga queda solo una huella con clave, para reconocerlo cuando lo escriba en el juego
+// Quien abrió el juego antes de que los aros contaran al tocarlos corre todavía con la regla de antes: su carrera también vale
+const rehacer = (mundo, datos) => repetir(mundo, datos) ?? repetir({ ...mundo, sinToque: true }, datos);
 const huella = async (correo, clave) => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(correo.trim().toLowerCase())))].map((x) => x.toString(16).padStart(2, '0')).join(''); };
 const pelar = (x) => (typeof x === 'string' ? (x.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] ?? x).slice(0, 80).toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
 
@@ -406,7 +408,7 @@ export class Mundo extends DurableObject {
   ronda(d, o) {
     const s = salaDe(d), p = this.partidas.get(s), j = p?.jug[d.id], a = Date.now(); if (!j || p.fase !== 'corre' || o.mapa !== p.mapa || a < p.salida) return;
     if (p.unico && j.tics.length > p.r) return;
-    const c = typeof o.datos === 'string' && repetir(this.mundo(p.mapa, ''), o.datos); if (!c || c.tics > LIMITE) return;
+    const c = typeof o.datos === 'string' && rehacer(this.mundo(p.mapa, ''), o.datos); if (!c || c.tics > LIMITE) return;
     if (c.tics / 0.12 > a - Math.max(p.salida, j.ult ?? 0) + 1500) return; // un intento no puede durar más que lo que pasó desde la largada o desde el anterior
     j.ult = a; const antes = j.tics[p.r]; if (antes <= c.tics) return; j.tics[p.r] = c.tics;
     if (p.unico && Object.values(p.jug).every((x) => x.tics.length > p.r)) return this.cerrarRonda(s); if (antes === undefined) this.acortar(s); this.guardarPartida(s);
@@ -488,7 +490,7 @@ export class Mundo extends DurableObject {
     const mapa = o.mapa, no = (motivo) => this.mandar(ws, { t: 'rechazo', motivo, mapa });
     if (!this.mapaVale(mapa)) return no('fecha');
     if (typeof o.datos !== 'string') return no('datos');
-    const c = repetir(this.mundo(mapa, this.mundos.has(mapa) ? '' : this.semilla(mapa)), o.datos); if (!c) return no('datos');
+    const c = rehacer(this.mundo(mapa, this.mundos.has(mapa) ? '' : this.semilla(mapa)), o.datos); if (!c) return no('datos');
     const t = this.tabla(mapa), viejo = t.findIndex((x) => x.id === d.id), mejora = viejo < 0 || c.tics < t[viejo].tics;
     if (viejo < 0 && !this.cuota(ws, 'marcas ' + mapa, MAX_MARCAS, DIA * 2)) return no('limite'); // nadie llena la tabla inventando jugadores
     if (mejora) {
