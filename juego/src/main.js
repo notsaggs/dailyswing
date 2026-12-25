@@ -149,7 +149,7 @@ function pintarTurnos(hoy) {
     b.title = o.nombre; b.setAttribute('aria-label', o.nombre); b.classList.toggle('hecho', o.hecho); if (o.aqui) b.setAttribute('aria-current', 'true'); else b.onclick = () => irAMapa(o.k); $('turnos').append(b);
   }
   const falta = l.find((o) => !o.hecho && !o.aqui); $('otro-turno').hidden = !falta; // en la llegada, el siguiente que te falta
-  if (falta) { $('otro-turno').textContent = T(`Go to map ${falta.n}|Ir al mapa ${falta.n}`); $('otro-turno').onclick = () => irAMapa(falta.k); }
+  if (falta) { $('otro-turno').lastElementChild.textContent = falta.n; $('otro-turno').onclick = () => irAMapa(falta.k); }
 }
 let tAviso;
 

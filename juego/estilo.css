@@ -375,14 +375,20 @@ a.boton { text-decoration: none; }
 /* En pantallas chicas no entra todo: la chapa del día deja lugar a la racha, o el aviso reemplaza al tiempo del bot */
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) { #cartel .placa:first-child, #marca.con-racha span + span { display: none; } #menu .enlaces { width: max-content; flex-wrap: nowrap; } #logros h2 { font-size: 28px; } }
 @media (max-aspect-ratio: 1/1) and (max-height: 760px) { #marca.con-racha span:first-child { display: none; } #marca.con-racha span + span::before { content: none; } #marca.con-racha { font-size: min(18px, 4.6vw); white-space: nowrap; } }
-/* Guardar video: una chapa azul al lado de los otros dos botones; en vertical ocupa su propia fila */
+/* Guardar video: una chapa azul. Ir al mapa que falta: el número va en una chapita, como en el cartel del menú */
 #final { max-width: min(820px, calc(100vw - 2 * var(--margen))); } #final .fila .boton { padding-inline: 26px; } #final > p { max-width: 480px; }
 #ir-video { display: flex; align-items: center; justify-content: center; gap: 12px; color: #fff; --marco: inset 0 0 0 4px var(--esmalte), inset 0 0 0 6px #fff; background: var(--esmalte); box-shadow: var(--marco), 0 5px 0 #0b2a6b; } #ir-video:hover { background: #1d4fb4; } #ir-video:active { box-shadow: var(--marco), 0 1px 0 #0b2a6b; }
 #ir-video svg { flex: none; width: 1.15em; fill: var(--amarillo); }
-@media (max-aspect-ratio: 1/1) and (max-width: 600px) { #final .fila .boton { flex: 1 1 auto; } #final .fila #ir-video { flex-basis: 100%; } }
 @media (min-width: 1000px) and (min-height: 460px) { #final { max-width: min(820px, calc(100vw - 2 * var(--margen) - 334px)); } } /* al lado va la tabla de tiempos */
 @media (max-width: 1279.9px) and (min-width: 600.1px) { #final .fila { gap: 10px; } #final .fila .boton { font-size: 20px; padding-inline: 16px; } }
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) { #final .fila .boton { font-size: 19px; padding-inline: 16px; } }
 @media (max-aspect-ratio: 1/1) and (max-width: 600px) { #final .fila .boton { font-size: clamp(15px, 4.7vw, 20px); padding: 14px 8px 15px; } }
 @media (max-aspect-ratio: 1/1) and (max-height: 760px) { #final h2 { font-size: min(34px, 7.4vw); } #final .enlaces .enlace { padding: 9px 0; } }
 @media (max-aspect-ratio: 1/1) and (max-height: 600px) { #final #detalle { display: none; } }
+#final #otro-turno { display: flex; align-items: center; justify-content: center; gap: .45em; padding-right: 16px; } #otro-turno b { margin: -.3em 0; padding: .22em .5em .26em; border-radius: 4px; background: var(--esmalte); color: #fff; font-weight: 850; }
+/* Con los cuatro botones: una fila si entra, y si no de a dos */
+@media (min-width: 1280px) { #final .fila:has(#otro-turno:not([hidden])) { gap: 12px; flex-wrap: nowrap; } #final .fila:has(#otro-turno:not([hidden])) .boton { font-size: 22px; padding: 16px 20px 17px; } #final .fila #otro-turno:not([hidden]) { padding-right: 12px; } }
+@media (max-width: 1279.9px) and (min-width: 600.1px) and (min-height: 460.1px) { #final .fila:has(#otro-turno:not([hidden])) { display: inline-grid; grid-template-columns: auto auto; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #final .fila { gap: 9px; flex-wrap: nowrap; } #final .fila:has(#otro-turno:not([hidden])) .boton { font-size: min(18px, 2.35vw); padding-inline: min(16px, 1.7vw); } }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { #final .fila { display: grid; grid-template-columns: 1fr 1fr; } #otro-turno[hidden] ~ #ir-video { grid-column: 1 / -1; } }
+@media (max-width: 1279.9px) and (min-height: 460.1px) { #otro-turno:not([hidden]) ~ .al-menu:has(+ #ir-video[hidden]) { grid-column: 1 / -1; } }
