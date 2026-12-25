@@ -9,7 +9,7 @@ import { TEMAS } from './temas.js';
 
 const $ = (id) => document.getElementById(id);
 
-// red: la conexión. juego: ponerMapa(clave), correr(salida), contar(n), fin(ultima), cortar(), mostrar(), cerrar(quedarse), corrio(), corriendo()
+// red: la conexión. juego: ponerMapa(clave), correr(salida), contar(n), fin(ultima), gano(), cortar(), mostrar(), cerrar(quedarse), corrio(), corriendo()
 export function crearPartida(red, juego) {
   let p = null, gente = 0, sala = { elegidas: 10 }, puesto = '', cargando = false, corrida = '', enviado = null, volvio = false;
   const ahora = () => performance.now(), yo = () => p?.jugadores[p.yo], mio = () => yo()?.tics[p.r]; let contado = 0, final = 0, vista = '', quietas = 0;
@@ -80,6 +80,7 @@ export function crearPartida(red, juego) {
     } else {
       // Quien lleva tres rondas sin jugar en la pública deja el lugar
       if (corrida === p.mapa && vista !== p.mapa) { vista = p.mapa; quietas = enviado?.mapa === p.mapa || juego.corrio() ? 0 : quietas + 1; if (p.publica && quietas > 2) { try { sessionStorage.setItem('colgado:fuera', '1'); } catch {} return juego.cerrar(false); } }
+      if (p.fase === 'fin' && tabla()[0] === yo() && !yo().nc && p.jugadores.filter((j) => !j.nc).length > 1 && yo().tics.some((t) => t < p.limite)) juego.gano();
       juego.cortar();
     }
     volvio = false; pintar();

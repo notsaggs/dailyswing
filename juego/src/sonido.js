@@ -1,5 +1,5 @@
 // Sonidos sintetizados: no hay archivos de audio.
-let ctx, salida, viento, tono, activo = true;
+let ctx, salida, viento, tono, activo = true, cinta = null; // cinta: mientras se hace un video, los sonidos se anotan en vez de oírse
 try { activo = localStorage.getItem('colgado:sonido') !== 'no'; } catch {}
 
 export const estaActivo = () => activo;
@@ -13,13 +13,16 @@ export function despertar() {
   if (ctx) { ctx.resume(); return; }
   const A = window.AudioContext || window.webkitAudioContext;
   if (!A) return;
-  ctx = new A(); salida = ctx.createGain(); salida.gain.value = activo ? 0.55 : 0; salida.connect(ctx.destination);
+  ctx = new A(); ({ salida, viento, tono } = montar(ctx, activo ? 0.55 : 0));
+}
+function montar(ctx, volumen) {
+  const salida = ctx.createGain(), tono = ctx.createBiquadFilter(), viento = ctx.createGain(); salida.gain.value = volumen; salida.connect(ctx.destination);
   const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const s = ctx.createBufferSource(); s.buffer = b; s.loop = true;
-  tono = ctx.createBiquadFilter(); tono.type = 'lowpass'; tono.Q.value = 0.3; tono.frequency.value = 220;
-  viento = ctx.createGain(); viento.gain.value = 0;
-  s.connect(tono).connect(viento).connect(salida); s.start();
+  tono.type = 'lowpass'; tono.Q.value = 0.3; tono.frequency.value = 220;
+  viento.gain.value = 0;
+  s.connect(tono).connect(viento).connect(salida); s.start(); return { salida, viento, tono };
 }
 // El viento acompaña solo cuando vas muy rápido, y suave. nivelViento lo ajusta el jugador (0 a 1)
 let nivelViento = 0.5, tMuestra;
@@ -29,15 +32,16 @@ export function ponerViento(n) {
   nivelViento = n; soplar(54); clearTimeout(tMuestra); tMuestra = setTimeout(() => soplar(0), 700); // se oye un momento, para elegirlo
   try { localStorage.setItem('colgado:viento', n); } catch {}
 }
+const fuerza = (v) => Math.max(0, Math.min(1, (v - 41) / 15));
 export function soplar(v) {
-  if (!ctx) return;
-  clearTimeout(tMuestra); const k = Math.max(0, Math.min(1, (v - 41) / 15)); // lo normal son unos 44 m/s: ahí apenas asoma, y crece en los picos
-  viento.gain.setTargetAtTime(k * k * 0.68 * nivelViento, ctx.currentTime, v ? 0.25 : 0.08);
-  tono.frequency.setTargetAtTime(300 + k * 700, ctx.currentTime, 0.25);
+  if (cinta) return cinta.viento.push([cinta.hora(), v]); if (!ctx) return;
+  clearTimeout(tMuestra); const k = fuerza(v); // lo normal son unos 44 m/s: ahí apenas asoma, y crece en los picos
+  ventear(viento, tono, k, v, ctx.currentTime);
 }
-function nota(f0, f1, dur, vol, tipo = 'triangle', demora = 0) {
-  if (!ctx) return;
-  const t = ctx.currentTime + demora, o = ctx.createOscillator(), g = ctx.createGain();
+function ventear(viento, tono, k, v, t) { viento.gain.setTargetAtTime(k * k * 0.68 * nivelViento, t, v ? 0.25 : 0.08); tono.frequency.setTargetAtTime(300 + k * 700, t, 0.25); }
+function nota(...n) { if (cinta) cinta.notas.push([cinta.hora(), n]); else if (ctx) emitir(ctx, salida, ctx.currentTime, ...n); }
+function emitir(ctx, salida, ahora, f0, f1, dur, vol, tipo = 'triangle', demora = 0) {
+  const t = ahora + demora, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = tipo; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(salida); o.start(t); o.stop(t + dur + 0.02);
@@ -61,3 +65,15 @@ export const tocar = {
   aro(i) { const f = ESCALA[i % 7]; nota(f, f, 0.4, 0.28); nota(f * 1.5, f * 1.5, 0.5, 0.16, 'sine', 0.06); },
   meta() { [523, 659, 784, 1047].forEach((f, i) => nota(f, f, 0.8, 0.24, 'triangle', i * 0.09)); },
 };
+
+// Para el video: anota lo que suena, con la hora que diga el que filma, y después lo pasa a una onda
+export function grabar(hora) { cinta = { hora, notas: [], viento: [] }; return cinta; }
+export function dejarDeGrabar() { cinta = null; }
+export async function revelar(c, dura, tasa) {
+  const A = window.OfflineAudioContext; if (!A) return null;
+  const ctx = new A(1, Math.ceil(dura * tasa), tasa), { salida, viento, tono } = montar(ctx, 0.55);
+  let k0 = -1; for (const [t, v] of c.viento) { const k = Math.round(fuerza(v) * 50) / 50; if (k === k0 && v) continue; k0 = k; ventear(viento, tono, k, v, t); }
+  for (const [t, n] of c.notas) emitir(ctx, salida, t, ...n);
+  const onda = (await ctx.startRendering()).getChannelData(0); let pico = 0; for (const x of onda) pico = Math.max(pico, Math.abs(x));
+  const g = pico > 0 ? Math.min(2.5, 0.85 / pico) : 1; for (let i = 0; i < onda.length; i++) onda[i] *= g; return onda; // parejo, para que se oiga bien en el teléfono
+}

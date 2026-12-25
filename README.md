@@ -20,6 +20,9 @@ A daily grappling-hook race that runs in the browser. Everyone gets the same map
 - **Online matches.** Join the match that is always running: five rounds on random maps against whoever is there. If you arrive halfway you race unranked and count from the next match. Only the final table matters, and nothing is stored.
 - **Two leaderboards.** One per map and one for the whole day: most maps finished first, then the lowest total time. The server replays the inputs of every race before accepting its time.
 - **Spectate.** Watch whoever is racing now, or the ghosts of the map's top three. An eye shows how many people are watching you.
+- **Daily streak.** Finish at least one of the day's maps to keep it going.
+- **Achievements.** Thirteen of them. Eight unlock something to wear, like a propeller cap, a jetpack or a wizard hat.
+- **Save your race as a video.** The finish screen turns your best run into a vertical video with sound. It is made in your browser and nothing is uploaded.
 - **Your own character.** Face, hair, outfit and extras.
 - English and Spanish, desktop and mobile.
 
@@ -49,7 +52,7 @@ npm start
 
 Then open http://localhost:5180. Add `?mapa=noche-abc` for a random map (`barrio`, `nieve`, `desierto`, `noche`, `selva`, `islas`, `otono`, `volcan`, `dulce`, `reloj`, `mar`, `feria`, `puerto`, `hongos`).
 
-`npm test` checks the math, the mouse filter, a match with friends and that upcoming maps can be finished.
+`npm test` checks the math, the mouse filter, a match with friends, streaks and rewards, the video file and that upcoming maps can be finished.
 
 ## How it works
 

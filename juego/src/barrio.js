@@ -11,6 +11,7 @@ import { crearMecanismos } from './mecanismos.js';
 import { crearDecorado } from './decorado.js';
 import { crearBarreras } from './barreras.js';
 import { crearAutomatico } from './calidad.js';
+import { pantalla } from './pantalla.js';
 import { T } from './idioma.js';
 
 // antes: la escena anterior, ya soltada, cuando se cambia de mapa sin recargar la página
@@ -234,8 +235,8 @@ export function crearEscena(mundo, lienzo, antes) {
   ];
   const efectos = crearEfectos(render, esc, cam); let calidad = 1, nivel = 2, auto = true;
   const ajustar = () => {
-    const o = NIVELES[nivel]; render.setPixelRatio(Math.min(devicePixelRatio, o.tope) * o.escala * calidad); render.setSize(innerWidth, innerHeight, false); const t = render.getDrawingBufferSize(new THREE.Vector2()); efectos.tam(t.x, t.y);
-    cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+    const o = NIVELES[nivel]; render.setPixelRatio(pantalla.fija ? 1 : Math.min(devicePixelRatio, o.tope) * o.escala * calidad); render.setSize(pantalla.ancho, pantalla.alto, false); const t = render.getDrawingBufferSize(new THREE.Vector2()); efectos.tam(t.x, t.y);
+    cam.aspect = pantalla.ancho / pantalla.alto; cam.updateProjectionMatrix();
   };
   function aplicar(n) {
     nivel = n; const o = NIVELES[n]; calidad = 1;
@@ -274,5 +275,5 @@ export function crearEscena(mundo, lienzo, antes) {
     removeEventListener('resize', ajustar); efectos.soltar(); sol.shadow.map?.dispose();
     esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); o.skeleton?.dispose(); });
   }
-  return { soltar, esc, cam, render, barreras, mecanismos, decorado, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
+  return { soltar, ajustar, esc, cam, render, barreras, mecanismos, decorado, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

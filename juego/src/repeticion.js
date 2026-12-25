@@ -25,8 +25,8 @@ export function crearGrabadora() {
   };
 }
 
-// Devuelve la carrera simulada, o null si los datos no sirven o no llega a la meta
-export function repetir(mundo, texto) {
+// Devuelve la carrera simulada, o null si los datos no sirven o no llega a la meta. alPaso recibe lo que se apretó en cada paso
+export function repetir(mundo, texto, alPaso) {
   let t; try { t = atob(texto); } catch { return null; }
   let i = 0, y = 0, p = 0;
   const num = () => { let v = 0, k = 1, c; do { if (i >= t.length || k > 2 ** 42) throw 0; c = t.charCodeAt(i++); v += (c & 127) * k; k *= 128; } while (c > 127); return v; };
@@ -39,7 +39,7 @@ export function repetir(mundo, texto) {
       en.adelante = Math.min(1, (f & 3) - 1); en.lado = Math.min(1, (f >> 2 & 3) - 1); en.yaw = y / FINO; en.pitch = p / FINO;
       en.gancho = !!(f & 16); en.salto = !!(f & 32); en.dash = !!(f & 64); en.volver = !!(f & 128);
       for (let k = 0; k < n && !e.termino; k++) {
-        const antes = e.tick; paso(mundo, e, en);
+        const antes = e.tick; alPaso?.(en); paso(mundo, e, en);
         if (e.tick === antes) return null; // sin arrancar no hay carrera
         if (e.tick % 4 === 0 || e.termino) rastro.push(foto(e));
       }

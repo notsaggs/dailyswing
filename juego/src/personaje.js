@@ -46,7 +46,7 @@ function estela(esc, { n, ancho, color }) {
 }
 
 // Tela que cuelga de la espalda (bufanda o capa): una cadena de puntos con ancho propio, borde de tinta y la misma sombra plana del cuerpo
-const TINTA = '#17132b';
+const TINTA = '#17132b', GRAFITO = '#2b2d3d', LONA = '#e3c28c';
 function tela(esc, { n, largo, ancho, cols, curva, borde }) {
   const p = Array.from({ length: n }, () => new THREE.Vector3()), filas = n + 2, us = [-1, -1]; for (let i = 0; i <= cols; i++) us.push(-1 + i * 2 / cols); us.push(1, 1); // las puntas repetidas son el borde
   const C = us.length, geo = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(new Float32Array(filas * C * 3), 3), col = new THREE.BufferAttribute(new Float32Array(filas * C * 3), 3), ix = [];
@@ -102,7 +102,7 @@ const RITMO67 = 7.5;
 export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
   const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo); esc.add(g);
   const matF = fantasma && new THREE.MeshBasicMaterial({ color: fantasma, transparent: true, opacity: 0.36 });
-  const cabeza = new THREE.Group(), manos = [new THREE.Group(), new THREE.Group()], alas = [new THREE.Group(), new THREE.Group()];
+  const cabeza = new THREE.Group(), manos = [new THREE.Group(), new THREE.Group()], alas = [new THREE.Group(), new THREE.Group()], helice = new THREE.Group();
   cabeza.position.y = 0.33; cuerpo.add(cabeza, ...manos);
   const pierna = (x) => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x, -0.3, 0); b.position.y = -0.2; a.add(b); cuerpo.add(a); return { a, b }; };
   const pI = pierna(-0.155), pD = pierna(0.155);
@@ -117,9 +117,9 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
 
   // ---------- Armado ----------
   // Las partes que se mueven, y cómo está cada una respecto del cuerpo entero. Se calcula solo si se lo va a dibujar
-  const partes = [cuerpo, cabeza, ...manos, pI.a, pD.a, pI.b, pD.b, ...alas], rel = partes.map(() => new THREE.Matrix4()), huesos = fantasma ? null : new THREE.Skeleton(partes, rel);
+  const partes = [cuerpo, cabeza, ...manos, pI.a, pD.a, pI.b, pD.b, ...alas, helice], deQuien = [0, 0, 0, 0, 0, 0, 4, 5, 0, 0, 1], rel = partes.map(() => new THREE.Matrix4()), huesos = fantasma ? null : new THREE.Skeleton(partes, rel);
   if (huesos) huesos.update = () => {
-    const a = huesos.boneMatrices; partes.forEach((p, i) => { if (!i) rel[0].copy(cuerpo.matrix); else rel[i].multiplyMatrices(p.parent === cuerpo || !p.parent ? rel[0] : rel[i - 2], p.matrix); rel[i].toArray(a, i * 16); });
+    const a = huesos.boneMatrices; partes.forEach((p, i) => { if (!i) rel[0].copy(cuerpo.matrix); else rel[i].multiplyMatrices(rel[deQuien[i]], p.matrix); rel[i].toArray(a, i * 16); });
     if (huesos.boneTexture) huesos.boneTexture.needsUpdate = true;
   };
   let sueltos = [], conColas = [], visible = true;
@@ -168,7 +168,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     const cara = calco(cabeza, forma(THREE.SphereGeometry, 0.427, 28, 20, Math.PI * 1.5 - 1, 2, 0.8, 1.6), 320, 256, (c) => dibujarCara(c, a)); if (cara) cara.position.y = C;
 
     // Pelo
-    const tapado = a.cabeza === 1 || a.cabeza === 6, casquete = (t = 1.72, giro = 0.5, r = 0.452) => { pieza(cabeza, forma(THREE.SphereGeometry, r, 26, 14, 0, Math.PI * 2, 0, t), pelo, 0, C, 0).rotation.x = giro; };
+    const tapado = [1, 6, 9, 10, 12].includes(a.cabeza), casquete = (t = 1.72, giro = 0.5, r = 0.452) => { pieza(cabeza, forma(THREE.SphereGeometry, r, 26, 14, 0, Math.PI * 2, 0, t), pelo, 0, C, 0).rotation.x = giro; };
     // Coloca algo sobre la cabeza: vuelta alrededor y altura, en radianes
     const sobre = (geo, vuelta, alto, r, k, c = pelo) => { const d = new THREE.Vector3(Math.sin(vuelta) * Math.cos(alto), Math.sin(alto), -Math.cos(vuelta) * Math.cos(alto)); const m = pieza(cabeza, geo, c, d.x * r, C + d.y * r, d.z * r, k); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); return m; };
     const mechon = (h = 0.26, r = 0.13) => forma(THREE.ConeGeometry, r, h, 9);
@@ -194,7 +194,28 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
       () => { pieza(cabeza, forma(THREE.TorusGeometry, 0.27, 0.05, 10, 30), '#ffd23f', 0, C + 0.68, 0).rotation.x = Math.PI / 2 + 0.12; },
       () => { pieza(cabeza, forma(THREE.CylinderGeometry, 0.3, 0.27, 0.16, 20), '#ffc928', 0, C + 0.47, 0.03); for (let i = 0; i < 6; i++) pieza(cabeza, forma(THREE.ConeGeometry, 0.09, 0.2, 8), '#ffc928', Math.sin(i * 1.047) * 0.24, C + 0.62, 0.03 + Math.cos(i * 1.047) * 0.24); pieza(cabeza, bola(0.05, 10, 8), tono, 0, C + 0.47, -0.27); },
       () => { pieza(cabeza, forma(THREE.SphereGeometry, 0.505, 26, 14, 0, Math.PI * 2, 0, 1.62), tono, 0, C + 0.02, 0.01).rotation.x = 0.28; pieza(cabeza, forma(THREE.TorusGeometry, 0.5, 0.035, 8, 24, 2.3), '#fff6e6', 0, C + 0.03, 0.02).rotation.set(0, Math.PI / 2, 0.75); },
+      // Los que se ganan con logros. en(): una pieza a tal altura sobre la cabeza, inclinada
+      () => { const en = (geo, c, h, sinBorde) => { const m = pieza(cabeza, geo, c, 0.07 + Math.sin(0.14) * h, C + 0.38 + Math.cos(0.14) * h, 0.02, [1, 1, 1], sinBorde); m.rotation.z = -0.14; return m; }; en(lathe([[0.001, -0.02], [0.23, -0.02], [0.245, 0.01], [0.17, 0.19], [0.1, 0.36], [0.035, 0.52], [0.001, 0.56]], 24), tono, 0); for (const [h, r] of [[0.12, 0.202], [0.26, 0.146], [0.39, 0.092]]) en(forma(THREE.TorusGeometry, r, 0.024, 8, 24), '#fff6e6', h, true).rotation.set(Math.PI / 2, 0.14, 0); en(bola(0.085, 14, 10), '#ffd23f', 0.57); },
+      () => { const w = a.corte === 7 ? 0.1 : 0; pieza(cabeza, forma(THREE.TorusGeometry, 0.5 + w, 0.045, 8, 26, Math.PI), GRAFITO, 0, C, 0.03); for (const s of [-1, 1]) { pieza(cabeza, bola(0.18), GRAFITO, s * (0.45 + w), C - 0.03, 0.03, [0.42, 1, 1]); pieza(cabeza, bola(0.14), tono, s * (0.52 + w), C - 0.03, 0.03, [0.42, 1, 1]); } }, // los rulos ocupan más
+      () => { pieza(cabeza, forma(THREE.SphereGeometry, 0.485, 26, 12, 0, Math.PI * 2, 0, 1.62), tono, 0, C + 0.05, 0.01).rotation.x = 0.06; pieza(cabeza, forma(THREE.TorusGeometry, 0.478, 0.038, 8, 28), '#fff6e6', 0, C + 0.09, 0.01).rotation.x = Math.PI / 2 + 0.06; pieza(cabeza, forma(THREE.CapsuleGeometry, 0.034, 0.14, 4, 10), GRAFITO, 0, C + 0.6, 0.04); helice.position.set(0, C + 0.71, 0.04); cabeza.add(helice); for (const s of [-1, 1]) pieza(helice, forma(THREE.CapsuleGeometry, 0.085, 0.2, 5, 12), s < 0 ? '#ffd23f' : '#ef4030', s * 0.2, 0, 0, [1, 1, 0.26]).rotation.set(Math.PI / 2 + s * 0.35, 0, Math.PI / 2); pieza(helice, bola(0.055, 10, 8), '#fff6e6'); },
+      () => { pieza(cabeza, bola(0.7, 28, 14), LONA, 0, C + 0.1, 0.01, [1, 0.13, 1.06]).rotation.x = 0.07; pieza(cabeza, forma(THREE.SphereGeometry, 0.475, 26, 14, 0, Math.PI * 2, 0, 1.75), LONA, 0, C + 0.12, 0.02, [1, 1.04, 1.04]); pieza(cabeza, forma(THREE.TorusGeometry, 0.476, 0.042, 8, 28), tono, 0, C + 0.21, 0.02, [1, 1.04, 1.35], true).rotation.x = Math.PI / 2 + 0.05; pieza(cabeza, bola(0.055, 10, 8), LONA, 0, C + 0.62, 0.02); },
+      () => { // dos ramas de hojas en punta que salen de un moño, atrás, y se abren sobre la frente
+        const hoja = lathe([[0.001, -0.11], [0.034, -0.075], [0.052, -0.015], [0.047, 0.04], [0.026, 0.1], [0.001, 0.145]], 10), w = { 2: 0.075, 7: 0.085 }[a.corte] || 0, eje = [0, 1, 2].map(() => new THREE.Vector3()), m4 = new THREE.Matrix4();
+        const en = (geo, c, v, r, sube, k, sinBorde) => pieza(cabeza, geo, c, Math.sin(v) * (r + w), C + 0.21 + Math.cos(v) * 0.1 + sube, 0.02 - Math.cos(v) * (r + w), k, sinBorde);
+        pieza(cabeza, forma(THREE.TorusGeometry, 0.468 + w, 0.02, 6, 34), '#2f7a43', 0, C + 0.21, 0.02).rotation.x = Math.PI / 2 + 0.21;
+        for (const s of [-1, 1]) {
+          for (let i = 0; i < 8; i++) for (const lado of i < 7 ? [-1, 1] : [0]) {
+            const v = s * (2.86 - i * 0.345), alza = lado ? lado * 0.62 : 0.3, m = en(hoja, lado < 0 ? '#3f9a52' : lado ? '#74cc68' : '#8ddc74', v, 0.492, lado * 0.052, [1, 1, 0.42]), [X, Y, Z] = eje; m.scale.multiplyScalar(1.12 - i * 0.03);
+            Z.set(Math.sin(v), 0, -Math.cos(v)); Y.set(-s * Math.cos(v) * Math.cos(alza), Math.sin(alza), -s * Math.sin(v) * Math.cos(alza)).addScaledVector(Z, 0.2).normalize(); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); m.quaternion.setFromRotationMatrix(m4.makeBasis(X, Y, Z));
+          }
+          for (const v of [0.86, 1.6, 2.32]) en(bola(0.032, 10, 8), '#ffd23f', s * v, 0.545, 0, [1, 1, 1], true);
+          const cinta = pieza(cabeza, forma(THREE.CapsuleGeometry, 0.042, 0.2, 4, 10), tono, s * 0.075, C - 0.03, 0.51 + w, [1, 1, 0.35]); cinta.rotation.set(0.16, 0, s * 0.3);
+        }
+        pieza(cabeza, bola(0.066, 12, 10), tono, 0, C + 0.11, 0.5 + w + (a.corte === 2 ? 0.05 : 0), [1.25, 0.85, 0.7]);
+      },
+      () => { const en = (geo, c, x, y, z, giro = 0, k, sinBorde) => { const m = pieza(cabeza, geo, c, x, C + y, z, k, sinBorde); m.rotation.z = giro; return m; }, alto = [[0.001, -0.14], [0.47, -0.14], [0.4, 0.08], [0.31, 0.26], [0.22, 0.42], [0.001, 0.46]]; en(bola(0.7, 28, 14), tono, 0, 0.19, 0.01, 0, [1, 0.09, 1.03]); en(lathe(alto, 24), tono, 0, 0.3, 0.03, -0.05); en(forma(THREE.CapsuleGeometry, 0.17, 0.12, 6, 16), tono, 0.09, 0.74, 0.04, -0.5); en(lathe([[0.001, -0.18], [0.155, -0.16], [0.125, -0.04], [0.08, 0.08], [0.036, 0.17], [0.001, 0.19]], 18), tono, 0.27, 0.87, 0.05, -1); en(forma(THREE.TorusGeometry, 0.44, 0.045, 8, 28), '#ffd23f', 0, 0.27, 0.03, 0, [1, 1, 1.15], true).rotation.x = Math.PI / 2; for (const [v, y, t] of [[0.35, 0.44, 0.06], [-0.45, 0.55, 0.046], [2.6, 0.46, 0.06], [-2.5, 0.58, 0.05], [1.7, 0.5, 0.05]]) { const r = 0.43 - (y - 0.3) * 0.5; en(bola(t, 10, 8), '#ffe27a', Math.sin(v) * r, y, 0.03 - Math.cos(v) * r, 0, [1, 1, 1], true); } },
     ][a.cabeza]();
+    if (a.cabeza !== 9) helice.removeFromParent();
 
     // Espalda
     alas.forEach((w) => { w.removeFromParent(); }); conColas = [];
@@ -202,6 +223,8 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     if (a.espalda === 2) { pieza(cuerpo, forma(THREE.TorusGeometry, 0.2, 0.055, 8, 22), tono, 0, 0.3, 0).rotation.x = Math.PI / 2; conColas = capa; }
     if (a.espalda === 3) alas.forEach((w, i) => { const s = i ? 1 : -1; w.position.set(s * 0.1, 0.12, 0.27); cuerpo.add(w); for (const [x, y, k, r] of [[0.3, 0.17, 1, 0.75], [0.31, 0, 0.85, 0.25], [0.25, -0.14, 0.62, -0.2]]) pieza(w, forma(THREE.CapsuleGeometry, 0.1 * k, 0.32 * k, 5, 12), '#ffffff', s * x, y, 0, [1, 1, 0.5]).rotation.z = -s * (Math.PI / 2 - r); });
     if (a.espalda === 4) { pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.2, 0.16, 6, 16), tono, 0, 0.02, 0.32, [1.15, 1, 0.75]); pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.1, 0.12, 5, 12), tono, 0, -0.1, 0.46, [1.3, 0.8, 0.6]).rotation.z = Math.PI / 2; }
+    if (a.espalda === 5) { const c = '#58a354'; pieza(cuerpo, forma(THREE.TorusGeometry, 0.315, 0.05, 8, 28), '#f0dca6', 0, 0, 0.215, [1, 1.12, 0.9]); pieza(cuerpo, bola(0.33, 22, 16), c, 0, 0, 0.21, [0.98, 1.1, 0.86]); for (const [x, y, z, r] of [[0, 0.02, 0.485, 0.1], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.sin(i * 1.047) * 0.2, 0.02 + Math.cos(i * 1.047) * 0.225, 0.415, 0.078])]) pieza(cuerpo, bola(r, 10, 8), '#3b7f42', x, y, z, [1, 1, 0.42], true); }
+    if (a.espalda === 6) { pieza(cuerpo, forma(THREE.CapsuleGeometry, 0.1, 0.12, 5, 12), GRAFITO, 0, 0.03, 0.27, [1.6, 1, 0.7]); for (const s of [-1, 1]) { pieza(cuerpo, forma(THREE.CylinderGeometry, 0.125, 0.125, 0.38, 16), '#d5dbe6', s * 0.15, 0.02, 0.38); pieza(cuerpo, forma(THREE.SphereGeometry, 0.125, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), tono, s * 0.15, 0.21, 0.38, [1, 1.35, 1]); pieza(cuerpo, forma(THREE.TorusGeometry, 0.125, 0.02, 6, 18), tono, s * 0.15, -0.06, 0.38, [1, 1, 1.4]).rotation.x = Math.PI / 2; pieza(cuerpo, bola(0.095, 14, 10), GRAFITO, s * 0.15, -0.19, 0.38, [1, 0.8, 1]); } }
     for (const c of colas) { c.pintar(tono); c.m.visible = visible && conColas.includes(c); }
     if (!fantasma) unir();
   }
@@ -308,6 +331,7 @@ export function crearPersonaje(esc, { fantasma, aspecto } = {}) {
     }
     const suave = 1 - Math.exp(-dt * 12); meneo += (metaM - meneo) * suave; vira += (metaV - vira) * suave; cuerpo.rotation.z = meneo; cuerpo.rotation.y = vira;
     alas.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.35 + Math.sin(t * (piso ? 3 : 13)) * (piso ? 0.12 : 0.45)); });
+    if (helice.parent) helice.rotation.y = (helice.rotation.y + dt * (3 + Math.min(40, v) * 0.7)) % (Math.PI * 2);
     g.updateMatrixWorld(true);
     soga.visible = !!gancho && g.visible && !adornos?.hilo;
     if (gancho && adornos?.hilo) adornos.tender(manos[1].getWorldPosition(agarre), g.visible ? gancho : null, t);

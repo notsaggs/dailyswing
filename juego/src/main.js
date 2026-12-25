@@ -13,15 +13,16 @@ import { ponerNombre } from './rotulo.js';
 import { crearRed } from './red.js';
 import { crearFiltro } from './raton.js';
 import { crearRivales } from './rivales.js';
-import { crearGrabadora, fino } from './repeticion.js';
+import { crearGrabadora, fino, repetir } from './repeticion.js';
 import { limpiarNombre } from './nombre.js';
 import { T, idioma, segundos, traducirPagina, cambiarIdioma } from './idioma.js';
 import { GESTOS, SECRETO, crearRueda } from './gestos.js';
-import { crearLogros } from './logros.js';
+import { crearLogros, crearPanel } from './logros.js';
+import * as dias from './racha.js';
 import { crearChat } from './chat.js';
 import { crearPartida } from './partida.js';
 import { crearConectados } from './conectados.js';
-import { pantalla } from './pantalla.js';
+import { pantalla, fijar } from './pantalla.js';
 import * as sonido from './sonido.js';
 
 const $ = (id) => document.getElementById(id);
@@ -80,7 +81,7 @@ await Promise.all(['150px Chango', '18px Sofia'].map((f) => document.fonts.load(
 const yo = crearPersonaje(elenco);
 const fBot = crearPersonaje(elenco, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(elenco, { fantasma: '#ffffff' });
-let miEstilo; const vestir = (a) => { yo.vestir(a); fMio.vestir(a); miEstilo = estiloNombre(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir); vestir(vestuario.aspecto());
+let miEstilo; const vestir = (a) => { yo.vestir(a); fMio.vestir(a); miEstilo = estiloNombre(a); }, vestuario = crearVestuario(render, $('vestuario'), vestir, (id) => logros.uno(id)); vestir(vestuario.aspecto());
 const rivales = crearRivales(elenco, cam, $('nombres'), (p, t) => [0, 0.05, 0.1, 0.15, 0.2].some((a) => mundo.laseres && quema(mundo.laseres, p.x, p.y, p.z, t - a, 1.6) || mundo.trampas && chocarTrampas(mundo, { x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0 }, t - a, 1.6) === 'aplasta'), (j) => { vista.barreras.explotar(j.p, j.v); vista.estallar(j.p, j.v, 90, '#ff7a3d', 20); const d = j.p.distanceTo(cam.position); if (d < 90) sonido.tocar.explota(0.5 * (1 - d / 90)); }); let rival = null, rivalViejo = false; // el fantasma a seguir: el mejor del mapa, o el bot
 
 let marca = marcaDe(fecha); const sabeJugar = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PREFIJO)); } catch { return false; } };
@@ -91,7 +92,7 @@ const foco = new THREE.Vector3();
 const tecla = {}; let apretando = false, toque = false, volver = false, pideDash = false, pideSalto = false, usoDash = false, sens = 1, dedos = new Map();
 
 document.body.classList.toggle('tactil', tactil);
-const lugar = () => (estado === 'jugando' || estado === 'final' || estado === 'partida' ? 1 : estado === 'pausa' ? 2 : estado === 'mirar' ? 3 : 0); // lo que ven los demás en la lista
+const lugar = () => (estado === 'jugando' || estado === 'final' || estado === 'partida' || estado === 'video' ? 1 : estado === 'pausa' ? 2 : estado === 'mirar' ? 3 : 0); // lo que ven los demás en la lista
 function cambiar(s) { estado = s; document.body.dataset.estado = s; red.estoy(lugar()); }
 
 // Interfaz
@@ -107,9 +108,32 @@ function pintarMenu() {
   if (!pedido && !sinMapa && estado === 'menu' && fechaDe(ahora() - 2000) !== alEntrar && !chat.abierto() && document.activeElement !== $('nombre')) return location.reload(); // empezó otro día
   const m = Math.ceil((DIA - ahora() % DIA) / 6e4), hoy = del?.dia === fechaHoy(), falta = (m > 59 ? `${Math.floor(m / 60)} h ` : '') + `${m % 60} min`; $('volver-hoy').hidden = hoy;
   $('falta').textContent = !hoy ? '' : T(`. New maps in ${falta}|. Mapas nuevos en ${falta}`);
-  pintarTurnos(hoy);
-  $('marca').textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
+  pintarTurnos(hoy); const n = dias.vigente(racha, fechaHoy()), pide = n > 0 && racha.dia < fechaHoy(); $('racha').hidden = !n; $('racha').classList.toggle('pendiente', pide); $('racha').lastElementChild.textContent = enDias(n); $('racha').title = pide ? T('Finish a map today to keep it|Termina un mapa hoy para no perderla') : `${T('Longest|La más larga')}: ${enDias(racha?.mejor)}`;
+  $('ir-logros').textContent = `${T('Achievements|Logros')} ${logros.cuantos()}/${logros.total}`;
+  const avisa = pide && n > 1 && hoy, [m1, m2] = $('marca').children; $('marca').classList.toggle('con-racha', avisa); m2.textContent = avisa ? T(`Race today to keep your ${n}-day streak|Corre hoy para seguir tu racha de ${n} días`) : '';
+  m1.textContent = marca ? `${T('Your best|Tu mejor tiempo')}: ${seg(marca.tiempo)} s` : `${T('Bot time|El bot lo hace en')} ${seg(mundo.bot.tiempo)} s`;
 }
+// ---------- Racha y logros ----------
+const GRACIA = 6e5, json = (k) => { try { return JSON.parse(localStorage.getItem('colgado:' + k)); } catch { return null; } }, guardar = (k, v) => { try { localStorage.setItem('colgado:' + k, JSON.stringify(v)); } catch {} };
+const enDias = (n) => `${n} ${n === 1 ? T('day|día') : T('days|días')}`;
+const hechos = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(PREFIJO)).map((k) => k.slice(PREFIJO.length)); } catch { return []; } }; // los mapas que ya terminó
+let racha = dias.leer(json('racha')) ?? dias.deDias(hechos().map((k) => partes(k)?.dia).filter(Boolean));
+const temas = new Set([...json('temas') ?? [], ...hechos().map(temaDe)].filter((x) => NOMBRES.includes(x)));
+const logros = crearLogros($('logro'), () => sonido.tocar.justo(), () => setTimeout(pintarMenu));
+function repasar() { // los que salen de lo que ya tiene guardado
+  for (const n of [3, 7, 30]) logros.llevar('racha' + n, racha?.n ?? 0);
+  logros.llevar('temas', temas.size); if (del) logros.llevar('cuatro', clavesDe(del.dia).filter(marcaDe).length);
+}
+// Al llegar a la meta, en cualquier modo. Devuelve si hoy sumó un día a la racha
+function anotarLlegada(suma) {
+  logros.dar('llegada'); if (!e.caidas) logros.dar('limpio'); if (tiempo(e) < mundo.bot.tiempo) logros.dar('bot');
+  const tema = temaDe(mundo.fecha), antes = racha; if (!temas.has(tema)) { temas.add(tema); guardar('temas', [...temas]); }
+  if (suma && [fechaHoy(), fechaDe(ahora() - GRACIA)].includes(del?.dia)) racha = dias.sumar(racha, del.dia); if (racha !== antes) guardar('racha', racha);
+  repasar(); return racha !== antes;
+}
+const panel = crearPanel($('logros'), logros, vestuario.premios);
+$('ir-logros').onclick = () => { repasar(); cambiar('logros'); $('logros-total').textContent = `${logros.cuantos()} ${T('of|de')} ${logros.total}${racha ? `. ${T('Longest streak|Racha más larga')}: ${enDias(racha.mejor)}` : ''}`; panel.pintar(); $('cerrar-logros').focus(); };
+$('cerrar-logros').onclick = () => { cambiar('menu'); red.saludar(); $('ir-logros').focus(); };
 // Los cuatro mapas de hoy, con tu tiempo en los que hiciste
 function irAMapa(k) { const u = new URL(location.href); u.searchParams.delete('dia'); if (k === porJugar() && !u.searchParams.has('sala')) u.searchParams.delete('mapa'); else u.searchParams.set('mapa', partes(k).dia === fechaHoy() ? partes(k).n : k); location.href = u; }
 let turnosAntes = '';
@@ -147,7 +171,7 @@ const red = crearRed(fecha, (o) => {
   else if (o.t === 'ver') llegoRepeticion(o);
   else if (o.t === 'rival') { rival = o.rastro ? o : null; if (rival && estado !== 'mirar') fBot.vestir(o.aspecto); }
   else if ((o.t === 'puesto' || o.t === 'rechazo') && o.mapa !== fecha) red.pedir('ranking'); // una carrera de otro mapa que había quedado sin enviar
-  else if (o.t === 'puesto') { enviando = false; $('puesto-dia').textContent = `${T('Overall today|Global de hoy')}: ${T('rank|puesto')} ${o.dia.puesto} ${T('of|de')} ${o.dia.total}, ${o.dia.hechos} ${T('of|de')} ${MAPAS} ${T('maps|mapas')}`; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; paraCopiar(`${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n`); red.pedir('ranking'); red.pedir('rival'); }
+  else if (o.t === 'puesto') { enviando = false; miPuesto = o.total > 2 ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : ''; if (o.puesto <= 3 && o.total >= 5) logros.dar('podio'); $('puesto-dia').textContent = `${T('Overall today|Global de hoy')}: ${T('rank|puesto')} ${o.dia.puesto} ${T('of|de')} ${o.dia.total}, ${o.dia.hechos} ${T('of|de')} ${MAPAS} ${T('maps|mapas')}`; $('puesto').textContent = o.mejora ? `${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}` : `${T('Still rank|Sigues en el puesto')} ${o.puesto} ${T('of|de')} ${o.total}`; paraCopiar(`${T('Rank|Puesto')} ${o.puesto} ${T('of|de')} ${o.total}\n`); red.pedir('ranking'); red.pedir('rival'); }
   else if (o.t === 'rechazo') { enviando = false; $('puesto').textContent = o.motivo === 'fecha' ? T('Only today\'s maps count for the leaderboard|Solo los mapas de hoy suman al ranking') : o.motivo === 'limite' ? T('Too many players from your connection on this map|Demasiados jugadores desde tu conexión en este mapa') : T('This race could not be verified|No se pudo validar esta carrera'); }
   else if (o.t === 'llego') { noticia(`${o.nombre} ${T('finished in|llegó en')} ${seg(o.tics / 120)} s`); if (estado !== 'jugando') { red.pedir('ranking'); if (diario) red.pedir('rival'); } else rivalViejo = diario; }
   if (['sala', 'entra', 'sale', 'corte', 'ranking', 'partida', 'quienes'].includes(o.t)) pintarRanking();
@@ -193,7 +217,7 @@ setInterval(() => { if (estado === 'menu' || estado === 'final') red.pedir('rank
 pintarMenu(); setInterval(pintarMenu, 2e4);
 try { if (sessionStorage.getItem('colgado:fuera')) { sessionStorage.removeItem('colgado:fuera'); $('noticia').textContent = T('You left the online match after three rounds without playing|Saliste de la partida en línea tras tres rondas sin jugar'); } } catch {}
 
-function avisar(txt, clase = '') { const a = $('aviso'); clearTimeout(tAviso); a.className = ''; void a.offsetWidth; a.textContent = txt; a.className = 'ver ' + clase; tAviso = setTimeout(() => (a.className = ''), 950); }
+function avisar(txt, clase = '') { if (film) { film.aviso = { txt, clase, desde: reloj }; return; } const a = $('aviso'); clearTimeout(tAviso); a.className = ''; void a.offsetWidth; a.textContent = txt; a.className = 'ver ' + clase; tAviso = setTimeout(() => (a.className = ''), 950); }
 function ayudar() {
   let t = '';
   const novato = partida.activa() ? !sabeJugar() : !marca;
@@ -207,7 +231,6 @@ function ayudar() {
 
 // ---------- Animaciones y logros ----------
 let gesto = 0, tGesto = 0;
-const logros = crearLogros($('logro'), () => sonido.tocar.justo());
 const puedeActuar = () => estado === 'final' || estado === 'jugando' && !e.gancho;
 const con67 = () => { const a = vestuario.aspecto(); return a.prenda === 0 && a.numero === 67; }; // desbloquea el gesto secreto
 const actuar = (n) => { if (!puedeActuar() || n === SECRETO && !con67()) return; rueda.cerrar(); gesto = gesto === n && n !== SECRETO ? 0 : n; tGesto = 0; };
@@ -230,6 +253,65 @@ function empezar() {
   [...$('aros').children].forEach((x) => (x.className = '')); $('reloj').textContent = seg(0);
   cambiar('jugando'); capturar();
 }
+// ---------- Video de tu carrera ----------
+// Se vuelve a correr la mejor del mapa con lo que se apretó en cada paso, cuadro por cuadro. video.js le escribe encima y lo guarda
+let film = null, ultima = null, miPuesto = '', pedidoVideo = 0, enlaceVideo = '', videoHecho = null;
+const MAX_VIDEO = 120, puedeVideo = ['VideoEncoder', 'VideoFrame', 'MessageChannel'].every((n) => n in window), VECTORES = () => [previo, pos, vel, foco];
+function empezarFilm(carrera, ancho, alto) {
+  render.setAnimationLoop(null); red.quieto(); rueda.cerrar();
+  film = { ...carrera, i: 0, t: 0, aviso: null, antes: { e, yaw, pitch, reloj, tFin, inclina, campo, v: VECTORES().map((x) => x.clone()) } }; film.cinta = sonido.grabar(() => ultimo / 1000);
+  fijar(ancho, alto); vista.ajustar(); e = crearEstado(mundo); gesto = 0; acum = 0; reloj = 10; ultimo = 0; yaw = film.mira[0]; pitch = film.mira[1]; campo = 68; inclina = vAntes = tiron = golpeFov = destello = 0; yawAntes = yaw; ultVuelo = null;
+  previo.set(e.x, e.y, e.z); pos.copy(previo); foco.copy(pos); yo.reset(pos); yo.mirar(0); yo.ver(true); fBot.ver(false); fMio.ver(false); rivales.calcular(0, false); rivales.dibujar(0, reloj, 0); rivales.terminar(); vista.cortar(); document.body.classList.add('filmando'); return film;
+}
+// Un cuadro: los pasos que entran en él. Al llegar, el personaje saluda
+function rodar(dt) {
+  film.t += dt; if (film.t > film.espera) acum += dt;
+  while (acum >= DT && !e.termino) {
+    acum -= DT; previo.set(e.x, e.y, e.z); Object.assign(entrada, film.pasos[film.i++]); paso(mundo, e, entrada); if (e.eventos.length) sucesos();
+    if (e.termino) { tFin = reloj; film.fin = film.t; sonido.soplar(0); }
+  }
+  if (e.termino && !gesto && film.t > film.fin + 0.7 && !film.saludo) { film.saludo = true; gesto = 1; tGesto = 0; }
+  const n = Math.min(film.i, film.pasos.length - 1) * 2; yaw = film.mira[n]; pitch = film.mira[n + 1];
+}
+function terminarFilm() {
+  if (!film) return; const { antes } = film; film = null; document.body.classList.remove('filmando'); sonido.dejarDeGrabar(); fijar(0); vista.ajustar();
+  ({ e, yaw, pitch, reloj, tFin, inclina, campo } = antes); VECTORES().forEach((x, i) => x.copy(antes.v[i])); gesto = 0; acum = golpeFov = destello = 0; ultimo = performance.now(); yo.reset(pos); vista.cortar(); render.setAnimationLoop(cuadro);
+}
+// La mirada, promediada entre pasos vecinos: se grabó al ritmo de esta pantalla y el video tiene el suyo. Los giros de golpe quedan como fueron
+function suavizar(pasos) {
+  const r = new Float32Array(pasos.length * 2), salto = (a, b) => Math.abs(a.yaw - b.yaw) + Math.abs(a.pitch - b.pitch) > 0.3;
+  pasos.forEach((p, i) => { let y = p.yaw, q = p.pitch, n = 1; for (const d of [-1, 1]) for (let k = 1; k <= 4; k++) { const o = pasos[i + d * k]; if (!o || salto(o, pasos[i + d * (k - 1)])) break; y += o.yaw; q += o.pitch; n++; } r[i * 2] = y / n; r[i * 2 + 1] = q / n; });
+  return r;
+}
+async function abrirVideo() {
+  const n = ++pedidoVideo, sigue = () => n === pedidoVideo && estado === 'video', dato = (t) => ($('video-dato').textContent = t); cambiar('video'); $('video').dataset.paso = 'haciendo'; $('video-barra').firstElementChild.style.transform = 'scaleX(0)'; $('video-compartir').hidden = $('video-bajar').hidden = true; $('video-salir').textContent = T('Cancel|Cancelar'); $('video-salir').focus();
+  $('video').firstElementChild.textContent = T('Your best race|Tu mejor carrera'); const lienzoVideo = document.createElement('canvas'); $('video-cuadro').replaceChildren(lienzoVideo); let pasos = [], c = null, mio = null, cinta = null, usados = ''; dato(T('Getting it ready|Preparando'));
+  try {
+    const { hacerVideo, ANTES } = await import('./video.js'); if (!sigue()) return;
+    for (const datos of [marca?.datos, ultima]) if (datos && !c) { usados = datos + miPuesto; pasos = []; c = repetir(mundo, datos, (en) => pasos.push({ ...en })); } if (!c) throw new Error('no se repite'); // una marca vieja puede no servir: queda la que acaba de correr
+    const mapa = diario ? `${T('Map|Mapa')} ${del.n}, ${$('fecha').textContent}` : tema, liviano = tactil || vista.nivel() === 0; let antes = -1;
+    const listo = videoHecho?.datos === usados ? videoHecho : await hacerVideo({
+      lienzo: lienzoVideo, dura: c.tics * DT, liviano, sigue, datos: { nombre: red.nombre(), mapa, puesto: miPuesto },
+      avance(k) { const p = Math.floor(k * 100); if (p === antes) return; antes = p; $('video-barra').firstElementChild.style.transform = `scaleX(${k})`; dato(T(`Making your video: ${p}%. Keep this tab open.|Haciendo tu video: ${p}%. Deja esta pestaña abierta.`)); },
+      film: {
+        empezar(ancho, alto) { mio = empezarFilm({ pasos, mira: suavizar(pasos), espera: ANTES }, ancho, alto); cinta = mio.cinta; return render.domElement; }, terminar() { if (mio && film === mio) terminarFilm(); }, sonido: (dura) => sonido.revelar(cinta, dura, 48000).catch(() => null),
+        cuadro(ms, cada) { if (!ms) ultimo = -cada; cuadro(ms); return { tiempo: tiempo(e), velocidad: vel.length(), hechos: e.aro, aros: mundo.aros.length, fin: e.termino ? film.t - film.fin : 0, aviso: film.aviso && { ...film.aviso, hace: reloj - film.aviso.desde } }; },
+      },
+    });
+    if (!sigue()) return; listo.datos = usados; videoHecho = listo; mostrarVideo(listo, `dailyswing-${fecha}.mp4`, dato);
+  } catch (err) {
+    if (!sigue()) return; console.warn(err); $('video').dataset.paso = 'mal'; $('video-cuadro').replaceChildren(); $('video-salir').textContent = T('Back|Volver');
+    dato(T('This browser could not make the video. Try Chrome or Edge on a computer.|Este navegador no pudo hacer el video. Prueba con Chrome o Edge en una computadora.'));
+  }
+}
+function mostrarVideo({ archivo, conSonido, fps, alto }, nombre, dato) {
+  URL.revokeObjectURL(enlaceVideo); enlaceVideo = URL.createObjectURL(archivo); $('video').dataset.paso = 'listo'; const v = document.createElement('video'); Object.assign(v, { src: enlaceVideo, controls: true, loop: true, playsInline: true }); $('video-cuadro').replaceChildren(v); v.play().catch(() => {});
+  dato(`${T('Vertical, ready for TikTok, Shorts or Reels|En vertical, listo para TikTok, Shorts o Reels')}. ${(archivo.size / 1e6).toFixed(0)} MB${conSonido ? '' : T('. This browser cannot add the sound|. Este navegador no puede ponerle el sonido')}.`);
+  const f = new File([archivo], nombre, { type: 'video/mp4' }), puede = tactil && !!navigator.canShare?.({ files: [f] }), b = $('video-bajar'), s = $('video-compartir'); b.href = enlaceVideo; b.download = nombre; b.hidden = false; b.classList.toggle('segundo', puede); s.hidden = !puede; $('video-salir').textContent = T('Back|Volver');
+  s.onclick = () => navigator.share({ files: [f] }).catch(() => {}); (puede ? s : b).focus();
+}
+function cerrarVideo() { pedidoVideo++; terminarFilm(); $('video-cuadro').replaceChildren(); cambiar('final'); $('ir-video').focus(); }
+$('ir-video').onclick = abrirVideo; $('video-salir').onclick = cerrarVideo;
 // ---------- Partidas entre amigos ----------
 let salida = 0, cuenta = 0, cambiandoMapa = false, acabo = false; // salida: cuándo largan todos. acabo: se terminó el tiempo de la ronda
 async function ponerMapa(k) {
@@ -244,8 +326,9 @@ const partida = crearPartida(red, {
   contar(n) { avisar(String(n), 'justo'); sonido.tocar.aro(0); },
   ultimo(s) { avisar(T(`Last ${s} seconds|Últimos ${s} segundos`), 'justo'); },
   fin(ultima) { acabo = true; avisar(ultima ? T('Match over|Fin de la partida') : T('Round over|Fin de la ronda'), 'bien'); sonido.tocar.justo(); sonido.soplar(0); },
+  gano() { logros.dar('ganador'); },
   cortar() { // corta lo que se esté haciendo y pasa a la tabla de la partida
-    if (estado === 'partida') return; if (estado === 'vestuario') cerrarVestuario(); if (estado === 'mirar') dejarDeMirar();
+    if (estado === 'partida') return; if (estado === 'video') cerrarVideo(); if (estado === 'vestuario') cerrarVestuario(); if (estado === 'mirar') dejarDeMirar();
     gesto = 0; salida = 0; rueda.cerrar(); conectados.cerrar(); document.body.classList.remove('con-tabla'); apretando = false; for (const k in tecla) tecla[k] = false; sonido.soplar(0); red.quieto(); tDemo = 0; yaw = 0; vista.cortar(); this.mostrar(); document.exitPointerLock?.();
   },
   mostrar() { if (estado !== 'partida') cambiar('partida'); partida.pintar(); },
@@ -366,9 +449,11 @@ function pausar() { if (estado === 'jugando' && !e.termino) { cambiar('pausa'); 
 let resultado = '';
 const paraCopiar = (puesto = '') => { $('copiar').dataset.texto = `${resultado}\n${puesto}${T('Can you beat it?|¿Lo superas?')} ${location.origin}/${diario && del.n === 1 && del.dia === fechaHoy() ? '' : '?mapa=' + (diario && del.dia === fechaHoy() ? del.n : fecha)}`; };
 function terminar() {
-  logros.dar('llegada'); if (partida.activa()) return llegarEnPartida();
+  if (partida.activa()) { anotarLlegada(false); return llegarEnPartida(); }
   const t = tiempo(e), antes = marca, bot = mundo.bot, record = !antes || t < antes.tiempo;
-  if (record) { marca = { tiempo: t, parciales: [...e.parciales], rastro }; try { localStorage.setItem(CLAVE, JSON.stringify(marca)); } catch {} }
+  const datos = grabadora.entra() ? grabadora.texto() : null; ultima = datos;
+  if (record) { marca = { tiempo: t, parciales: [...e.parciales], rastro, datos }; try { localStorage.setItem(CLAVE, JSON.stringify(marca)); } catch {} }
+  $('racha-final').textContent = anotarLlegada(true) ? `${T('Streak|Racha')}: ${enDias(racha.n)}. ${T('Come back tomorrow to keep it going|Vuelve mañana para seguirla')}` : '';
   $('titulo-final').textContent = t < bot.tiempo ? T('You beat the bot|Le ganaste al bot') : record && antes ? T('New personal best|Tu nuevo récord') : T('Finished|Llegaste');
   $('tiempo-final').textContent = seg(t) + ' s';
   const dif = antes ? (record ? `${seg(antes.tiempo - t)} s ${T('faster than your previous best|mejor que tu marca anterior')}` : idioma === 'es' ? `A ${seg(t - antes.tiempo)} s de tu mejor marca` : `${seg(t - antes.tiempo)} s off your best`) : T('Your first time on this map|Tu primera marca en este mapa');
@@ -376,8 +461,9 @@ function terminar() {
   $('detalle').textContent = `${fallos}. ${T('Bot|El bot hizo')} ${seg(bot.tiempo)} s\n${dif}`;
   $('puesto-dia').textContent = ''; enviando = diario && grabadora.entra(); $('puesto').textContent = !diario ? '' : !enviando ? T('Races over five minutes do not count for the leaderboard|Las carreras de más de cinco minutos no suman al ranking') : red.lista() ? T('Sending your time|Enviando tu tiempo') : T('Offline: your time will be sent when you reconnect|Sin conexión: tu tiempo se envía cuando vuelva');
   $('copiar').textContent = T('Copy result|Copiar resultado');
-  resultado = `Dailyswing, ${diario ? `${T('map|mapa')} ${del.n}` : T('random map|mapa al azar')} (${tema}${mundo.nivel === undefined ? '' : ', ' + T(['easy|fácil', 'medium|medio', 'hard|difícil'][mundo.nivel])}): ${seg(t)} s, ${fallos.toLowerCase()}`; paraCopiar();
-  if (enviando) red.carrera(e.tick, grabadora.texto());
+  resultado = `Dailyswing, ${diario ? `${T('map|mapa')} ${del.n}` : T('random map|mapa al azar')} (${tema}${mundo.nivel === undefined ? '' : ', ' + T(['easy|fácil', 'medium|medio', 'hard|difícil'][mundo.nivel])}): ${seg(t)} s, ${fallos.toLowerCase()}${diario && dias.vigente(racha, fechaHoy()) > 1 ? `\n${T('Streak|Racha')}: ${enDias(racha.n)}` : ''}`; paraCopiar();
+  $('ir-video').hidden = !puedeVideo || !(marca.datos ?? ultima) || marca.tiempo > MAX_VIDEO; miPuesto = '';
+  if (enviando) red.carrera(e.tick, datos);
   tFin = reloj; document.exitPointerLock?.(); sonido.soplar(0);
   setTimeout(() => { if (estado === 'jugando' && e.termino) { cambiar('final'); if (!chat.abierto()) $('otra').focus(); pintarMenu(); } }, 900);
 }
@@ -407,6 +493,8 @@ $('sonido').onclick = () => pintarSonido(sonido.alternar()); pintarSonido(sonido
 const girar = (dx, dy, k) => { yaw -= dx * k; pitch = Math.max(-1.1, Math.min(1.25, pitch - dy * k)); };
 addEventListener('keydown', (ev) => {
   if (estado === 'vestuario' && ev.code === 'Escape') cerrarVestuario();
+  if (estado === 'video' && ev.code === 'Escape') cerrarVideo();
+  if (estado === 'logros' && ev.code === 'Escape') $('cerrar-logros').onclick();
   if (estado === 'mirar') { if (ev.code === 'Escape') dejarDeMirar(); else if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') pasarCarrera(-1); else if (ev.code === 'ArrowRight' || ev.code === 'KeyD') pasarCarrera(1); }
   const n = /^(?:Digit|Numpad)([1-9])$/.exec(ev.code)?.[1];
   if (n && !ev.repeat && (estado === 'jugando' || estado === 'final')) { if (n < SECRETO) actuar(+n); else if (n === '6' || n === '7') actuar(SECRETO); }
@@ -458,15 +546,15 @@ function sucesos() {
       destello = 1; golpeFov = Math.max(golpeFov, 0.4); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 44, '#ffb53d', 16);
       const i = e.aro - 1; $('aros').children[i].className = 'hecho';
       if (ev === 'meta') { sonido.tocar.meta(); $('reloj').textContent = seg(tiempo(e)); continue; }
-      sonido.tocar.aro(i);
+      sonido.tocar.aro(i); if (film) continue;
       if (!marca) { avisar(`${T('Ring|Aro')} ${i + 1} ${T('of|de')} ${mundo.aros.length}`, 'bien'); continue; }
       const d = e.parciales[i] - marca.parciales[i];
       avisar((d < 0 ? '−' : '+') + seg(Math.abs(d)), d < 0 ? 'bien' : 'mal');
     } else if (ev === 'explota') { sonido.tocar.explota(); golpeFov = 1; destello = 1; aux.copy(vel); vista.barreras.explotar(pos, aux); vista.estallar(pos, aux, 90, '#ff7a3d', 20); yo.ver(false); avisar(T('Boom!|¡Bum!'), 'mal');
-    } else if (ev === 'caida') { yo.ver(true); if (pos.y < e.y - 30) logros.caida(); sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
+    } else if (ev === 'caida') { yo.ver(true); if (!film && pos.y < e.y - 30) logros.caida(); sonido.tocar.caida(); previo.set(e.x, e.y, e.z); yo.reset(previo); foco.copy(previo); vista.cortar(); avisar(pos.y < previo.y - 30 ? T('You fell|Te caíste') : T('Back to the ring|Volviste al aro'), 'mal');
       const s = mundo.aros[e.aro]; yaw = Math.atan2(-(s.x - e.x), -(s.z - e.z)); pitch = 0.1;
     } else if (ev === 'dash') { usoDash = true; golpeFov = 1; sonido.tocar.dash(); aux.set(e.vx, e.vy, e.vz); vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffd27a', 9); }
-    else if (ev === 'justo') { sonido.tocar.justo(); golpeFov = Math.max(golpeFov, 0.65); yo.voltear(); aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 18, '#ffe9b0', 7); avisar(e.racha > 1 ? `${T('Perfect!|¡Justo!')} x${e.racha}` : T('Perfect!|¡Justo!'), 'justo'); }
+    else if (ev === 'justo') { if (!film && e.racha >= 5) logros.dar('justos'); sonido.tocar.justo(); golpeFov = Math.max(golpeFov, 0.65); yo.voltear(); aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 18, '#ffe9b0', 7); avisar(e.racha > 1 ? `${T('Perfect!|¡Justo!')} x${e.racha}` : T('Perfect!|¡Justo!'), 'justo'); }
     // De las trampas: golpes, rebotes e impulsos
     else if (ev === 'porrazo') { sonido.tocar.porrazo(); golpeFov = 1; aux.set(e.vx, e.vy, e.vz); vista.estallar(pos, aux, 40, '#ff8a5a', 13); avisar(T('Ouch!|¡Uf!'), 'mal'); }
     else if (ev === 'rebota') { sonido.tocar.rebota(); vista.mecanismos.tocar('rebote', pos); golpeFov = Math.max(golpeFov, 0.6); aux.set(e.vx, e.vy, e.vz); if (!mundo.trampas.some((l) => l.piel === 'sombrilla')) vista.pulso(pos, aux); vista.estallar(pos, aux, 26, '#ffe27a', 10); }
@@ -538,7 +626,8 @@ function contar(ms) { peor = Math.max(peor, ms - antesFps); antesFps = ms; nFps+
 function cuadro(ms) {
   if (cambiandoMapa) return;
   const dt = Math.max(0, Math.min(0.1, (ms - ultimo) / 1000 || 0.016)); ultimo = ms; reloj += dt;
-  if (estado === 'jugando' && !acabo && !(salida && contarSalida(ms))) {
+  if (film) rodar(dt);
+  else if (estado === 'jugando' && !acabo && !(salida && contarSalida(ms))) {
     acum += dt; leer();
     while (acum >= DT && !e.termino) {
       acum -= DT; previo.set(e.x, e.y, e.z); entrada.yaw = fino(yaw); entrada.pitch = fino(pitch);
@@ -551,19 +640,22 @@ function cuadro(ms) {
     }
     if (!e.termino) poner($('reloj'), seg(tiempo(e)));
   }
-  const enCarrera = estado === 'jugando' || estado === 'pausa';
-  rivales.calcular(dt, estado !== 'vestuario');
+  const enCarrera = estado === 'jugando' || estado === 'pausa' || !!film;
+  rivales.calcular(dt, estado !== 'vestuario' && !film);
   vista.marca.visible = false;
   let verde = false;
-  if (estado === 'jugando' && !e.termino && !e.piso) { if (nVuelo++ % vista.cadaVuelo() === 0 || !ultVuelo) ultVuelo = predecir(mundo, e, entrada); verde = ultVuelo.entra; } else ultVuelo = null;
-  if (enCarrera || estado === 'final') {
+  if ((estado === 'jugando' || film) && !e.termino && !e.piso) { if (nVuelo++ % vista.cadaVuelo() === 0 || !ultVuelo) ultVuelo = predecir(mundo, e, entrada); verde = ultVuelo.entra; } else ultVuelo = null;
+  const enFinal = estado === 'final' || estado === 'video';
+  if (enCarrera || enFinal) {
     pos.copy(previo).lerp(aux.set(e.x, e.y, e.z), e.termino ? 1 : Math.min(1, acum / DT)); vel.set(e.vx, e.vy, e.vz);
     const v = vel.length(); if (estado !== 'pausa') seguirGesto(dt);
     if (estado !== 'pausa') yo.poner(pos, vel, e.gancho && !gesto ? objetivo.copy(e.gancho) : null, e.piso, dt, reloj, { dash: e.tDash > 0 && !gesto, cam: cam.position, gesto });
     if (e.termino) {
-      const a = Math.atan2(-vel.x, -vel.z) + 2.5 + (quieto ? 0 : (reloj - tFin) * 0.2); cam.position.set(pos.x + Math.sin(a) * 6, pos.y + 1.6, pos.z + Math.cos(a) * 6); cam.lookAt(pos); cam.fov = 62; cam.updateProjectionMatrix();
+      const a = Math.atan2(-vel.x, -vel.z) + 2.5 + (quieto ? 0 : (reloj - tFin) * 0.2); const d = film ? 7.2 : 6; golpeFov = Math.max(0, golpeFov - dt * 2.6);
+      cam.position.set(pos.x + Math.sin(a) * d, pos.y + 1.6, pos.z + Math.cos(a) * d); cam.lookAt(aux.copy(pos).setY(pos.y - (film ? 1.6 : 0))); cam.fov = 62; // en el video, más arriba: abajo va la chapa
+      cam.updateProjectionMatrix();
     } else camaraDetras(pos, yaw, pitch, vel, e.gancho, dt);
-    cam.updateMatrixWorld();
+    cam.updateMatrixWorld(); if (film) { if (!e.termino) sonido.soplar(v); } else {
     $('nombres').classList.toggle('quietos', !vista.nivel()); rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); if (estado === 'jugando' && !e.termino || estado === 'final' && gesto) red.posicion(ms, e, gesto); else if (estado !== 'pausa') red.quieto();
     fantasma(fBot, partida.activa() ? null : rival ? rival.rastro : mundo.bot.rastro, tiempo(e), dt); fantasma(fMio, marca?.rastro, e.termino ? 1e4 : tiempo(e), dt);
     if (estado === 'jugando' && !e.termino) sonido.soplar(v);
@@ -576,7 +668,7 @@ function cuadro(ms) {
       const lista = e.dash ? 'lista' : ''; if ($('carga').className !== lista) $('carga').className = lista;
       poner($('velocidad').firstElementChild, String(Math.round(v * 3.6))); ayudar();
     }
-    flechaAlAro();
+    flechaAlAro(); }
   } else if (estado === 'vestuario') posar(dt);
   else if (estado === 'mirar') mirarCuadro(dt);
   else {
@@ -588,19 +680,24 @@ function cuadro(ms) {
     if (tDemo < 0.1) yaw = 0; yaw += Math.atan2(Math.sin(meta - yaw), Math.cos(meta - yaw)) * Math.min(1, dt * 2);
     camaraDetras(pos, yaw + 0.25, -0.05, vel, m.g, dt);
   }
-  if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); red.quieto(); } rivales.terminar();
-  const demo = estado === 'menu' || estado === 'partida', hechos = demo ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
+  if (!enCarrera && !enFinal) { rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); red.quieto(); } rivales.terminar();
+  const demo = estado === 'menu' || estado === 'partida' || estado === 'logros', hechos = demo ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
   const tVer = demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), quietud = estado === 'pausa' ? 0 : dt;
   if (mundo.moviles) { const t = enCarrera && !e.termino && e.empezo ? Math.max(0, tVer - DT + Math.min(DT, acum)) : tVer; colocar(mundo, t); vista.mecanismos.dibujar(t, quietud, reloj, enCarrera ? e : null); }
   vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(tVer, quietud, reloj);
   destello = Math.max(0, destello - dt * 3);
   const v = e.termino && !demo ? 0 : vel.length(), k = conEfectos && estado !== 'pausa' ? Math.max(0, Math.min(1, (v - 16) / 36)) : 0;
-  vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && document.hasFocus(), tranquilo: estado === 'menu' || estado === 'final' });
-  if (verFps) contar(ms);
+  vista.dibujar(dt, pos, reloj, { blur: conEfectos ? 1 : 0, radial: k * k * 0.05 + (conEfectos ? golpeFov * 0.06 : 0), lineas: k * k * 0.42 + (conEfectos ? golpeFov * 0.5 : 0), destello: conEfectos ? destello : 0, medir: estado !== 'pausa' && !film && document.hasFocus(), tranquilo: estado === 'menu' || estado === 'logros' || enFinal });
+  if (verFps && !film) contar(ms);
 }
 // El primer cuadro prepara la placa de video: se hace detrás de la pantalla de carga
 await vista.preparar(); estado = 'menu'; cuadro(performance.now()); await avance(1); if (estado === 'menu') cambiar('menu'); render.setAnimationLoop(cuadro);
 $('cargando').classList.add('fuera'); setTimeout(() => $('cargando').remove(), 700);
+setTimeout(() => {
+  if (racha) guardar('racha', racha); repasar();
+  // De las marcas de otros días queda el tiempo, sin el recorrido: con 20 KB cada una, en dos meses llenaban lo que el navegador deja guardar
+  for (const k of hechos()) if (k !== fecha && partes(k)?.dia !== alEntrar) { const m = marcaDe(k); if (m?.rastro) guardar(PREFIJO.slice(8) + k, { tiempo: m.tiempo, parciales: m.parciales }); }
+}, 1500);
 
 // Solo en la computadora de desarrollo, para las pruebas
 if (location.hostname === 'localhost') window.juego = { get vista() { return vista; }, get mundo() { return mundo; }, cam, yo, vestir, cuadro, render, red, rivales, rival: () => rival, terminado: () => estado, estado: () => e, mirada: () => yaw, visto: () => visto, entrada: (o) => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('gancho' in o) apretando = o.gancho; } };

@@ -15,14 +15,17 @@ export const PARTES = {
   boca: ['Straight|Seria', 'Smile|Sonrisa', 'Laugh|Risa', 'Sad|Triste', 'Cat|De gato', 'Teeth|Dientes', 'Surprised|Sorpresa', 'Tongue|Lengua'],
   corte: ['Bald|Pelado', 'Short|Corto', 'Spiky|Puntas', 'Bowl|Tazón', 'Long|Largo', 'Ponytail|Colita', 'Bun|Rodete', 'Curly|Rulos', 'Mohawk|Cresta'],
   cara: ['None|Nada', 'Glasses|Anteojos', 'Sunglasses|Lentes de sol', 'Mustache|Bigote', 'Freckles|Pecas', 'Blush|Rubor', 'Bandage|Curita'],
-  cabeza: ['None|Nada', 'Cap|Gorra', 'Headband|Vincha', 'Ears|Orejas', 'Halo|Aureola', 'Crown|Corona', 'Helmet|Casco'],
-  espalda: ['None|Nada', 'Scarf|Bufanda', 'Cape|Capa', 'Wings|Alas', 'Backpack|Mochila'],
+  cabeza: ['None|Nada', 'Cap|Gorra', 'Headband|Vincha', 'Ears|Orejas', 'Halo|Aureola', 'Crown|Corona', 'Helmet|Casco', 'Party hat|Gorro de fiesta', 'Headphones|Auriculares', 'Propeller cap|Gorra con hélice', 'Explorer hat|Sombrero de explorador', 'Laurel wreath|Corona de laurel', 'Wizard hat|Sombrero de mago'],
+  espalda: ['None|Nada', 'Scarf|Bufanda', 'Cape|Capa', 'Wings|Alas', 'Backpack|Mochila', 'Turtle shell|Caparazón', 'Jetpack|Mochila cohete'],
   hilo: ['Classic|Clásico', 'Neon|Neón', 'Fire|Fuego', 'Lightning|Rayo', 'Rainbow|Arcoíris', 'Chain|Cadena', 'Candy|Caramelo', 'Vine|Enredadera', 'Gold chain|Cadena de oro', 'Ice|Hielo', 'Web|Telaraña', 'Hearts|Corazones'],
   estela: ['Classic|Clásica', 'Comet|Cometa', 'Fire|Fuego', 'Blue fire|Fuego azul', 'Shadow|Sombra', 'Rainbow|Arcoíris', 'Stars|Estrellas', 'Petals|Pétalos', 'Hearts|Corazones',
     'Pride|Orgullo', 'Trans', 'Bisexual', 'Pansexual', 'Lesbian|Lesbiana', 'Non-binary|No binaria', 'Asexual',
     'Argentina', 'Brazil|Brasil', 'Chile', 'Colombia', 'Mexico|México', 'Peru|Perú', 'Uruguay', 'Spain|España', 'United States|Estados Unidos', 'Canada|Canadá', 'United Kingdom|Reino Unido', 'France|Francia', 'Germany|Alemania', 'Italy|Italia', 'Portugal', 'Japan|Japón', 'Israel'],
   aura: ['None|Nada', 'Electric|Eléctrica', 'Hearts|Corazones', 'Stars|Estrellas', 'Snow|Nieve'],
 };
+// Lo que se gana con cada logro: [parte, opción]. Hasta conseguirlo se puede probar en el vestuario, pero no usar
+export const PREMIOS = { limpio: ['cabeza', 8], bot: ['cabeza', 9], cuatro: ['cabeza', 7], temas: ['cabeza', 10], ganador: ['cabeza', 11], racha3: ['espalda', 5], racha7: ['espalda', 6], racha30: ['cabeza', 12] };
+export const logroDe = (k, i) => Object.keys(PREMIOS).find((l) => PREMIOS[l][0] === k && PREMIOS[l][1] === i);
 export const ORGULLO = 9, PAISES = 16; // desde qué estela empiezan las banderas
 // Lo que se vende, por conjunto entero. precio en centavos de dólar; desde y hasta: qué opciones de esa parte trae
 export const TIENDA = {
@@ -48,8 +51,9 @@ export function sanear(a) {
 export const estiloNombre = (a) => { const e = [a?.nletra ?? 0, a?.ncolor ?? 0, a?.nborde ?? 0, a?.nanima ?? 0]; return e.some((x) => x) ? e : undefined; };
 export function cargar() { try { return sanear(JSON.parse(localStorage.getItem('colgado:aspecto'))); } catch { return sanear(); } }
 export function guardar(a) { try { localStorage.setItem('colgado:aspecto', JSON.stringify(a)); } catch {} }
-export function alAzar() {
-  const a = {}; for (const k in LARGO) a[k] = Math.floor(Math.random() * LARGO[k]);
+// puede(parte, opción): deja afuera lo que todavía no ganó
+export function alAzar(puede = () => true) {
+  const a = {}; for (const k in LARGO) do a[k] = Math.floor(Math.random() * LARGO[k]); while (!puede(k, a[k]));
   // Más natural: pocas pieles de fantasía, y no siempre con accesorios
   if (Math.random() < 0.8) a.piel = Math.floor(Math.random() * 7);
   for (const k of ['cara', 'cabeza', 'nletra', 'nanima']) if (Math.random() < 0.5) a[k] = 0;

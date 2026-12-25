@@ -1,11 +1,12 @@
 // Panel del vestuario: solapas, muestras de color y miniaturas hechas con el propio personaje.
 import * as THREE from 'three';
-import { PIELES, PELOS, TELAS, TINTAS, BORDES, LETRAS, ANIMACIONES, PARTES, TIENDA, ORGULLO, PAISES, cargar, guardar, alAzar } from './aspecto.js';
+import { PIELES, PELOS, TELAS, TINTAS, BORDES, LETRAS, ANIMACIONES, PARTES, PREMIOS, TIENDA, ORGULLO, PAISES, cargar, guardar, alAzar, logroDe } from './aspecto.js';
 import { dibujar } from './banderas.js';
 import { crearPersonaje } from './personaje.js';
 import { T as tr } from './idioma.js';
 import { crearTienda } from './tienda.js';
 import { ponerNombre, ARCOIRIS } from './rotulo.js';
+import { avance } from './logros.js';
 
 const SOLAPAS = [
   ['Face|Cara', [['Skin|Piel', 'piel', PIELES], ['Eyes|Ojos', 'ojos'], ['Mouth|Boca', 'boca'], ['Detail|Detalle', 'cara']]],
@@ -17,8 +18,10 @@ const SOLAPAS = [
 ];
 const LUCE = ['hilo', 'estela', 'aura'], EFECTOS = SOLAPAS.length - 1;
 
-export function crearVestuario(render, raiz, alCambiar) {
+// logro(id): cómo va ese logro. Algunas prendas se ganan así
+export function crearVestuario(render, raiz, alCambiar, logro) {
   let a = cargar(), puesto = a, solapa = 0, abierto = false; // puesto: lo último que puede usar; a también incluye lo que se está probando
+  const falta = (k, i) => { const id = logroDe(k, i), l = id && logro(id); return l && !l.hecho ? l : null; };
   const tienda = crearTienda((foco) => { if (!abierto) return; pintar(); if (foco) { cuerpo.scrollTop = tienda.pantalla() ? 0 : cuerpo.scrollTop; cuerpo.querySelector('.caja button')?.focus({ preventScroll: true }); } });
 
   // ---------- Miniaturas ----------
@@ -32,7 +35,7 @@ export function crearVestuario(render, raiz, alCambiar) {
     for (let i = 0; i < 25; i++) { const e = k === 'estela'; modelo.poner(e ? va.set((i - 24) * 0.68, Math.sin((i - 24) * 0.22) * 0.5, 0) : cero, e ? corre : cero, k === 'hilo' ? techo : null, !e && k !== 'hilo', e ? 0.04 : 0.05, 3 + i * 0.04, { cam: cam.position }); }
     if (LUCE.includes(k)) ; else if (k === 'espalda') { cam.position.set(1.6, 1.1, 5.6); cam.lookAt(0, 0.12, 0); }
     else if (k === 'prenda') { cam.position.set(-1.3, 0.55, -3.4); cam.lookAt(0, 0.02, 0); }
-    else if (k === 'corte' || k === 'cabeza') { cam.position.set(-1.5, 1.2, -3.5); cam.lookAt(0, 0.86, 0); }
+    else if (k === 'corte' || k === 'cabeza') { const alto = k === 'cabeza' && [7, 12].includes(aspecto.cabeza) ? 1.28 : 1; cam.position.set(-1.5 * alto, 1.2 * alto, -3.5 * alto); cam.lookAt(0, 0.86 + (alto - 1) * 0.75, 0); }
     else { cam.position.set(0, 0.76, -2.35); cam.lookAt(0, 0.69, 0); }
     const color = render.getClearColor(new THREE.Color()), alfa = render.getClearAlpha();
     render.setClearColor(0, 0); render.setRenderTarget(rt); render.clear(); render.render(esc, cam); render.readRenderTargetPixels(rt, 0, 0, T, T, bytes); render.setRenderTarget(null); render.setClearColor(color, alfa);
@@ -51,12 +54,13 @@ export function crearVestuario(render, raiz, alCambiar) {
   const MUESTRAS = { nletra: LETRAS, nanima: ANIMACIONES };
   function muestras() {
     for (const b of cuerpo.querySelectorAll('.letreros button[data-k]')) { const k = b.dataset.k, i = Number(b.dataset.i); ponerNombre(b, tr(MUESTRAS[k][i]), [k === 'nletra' ? i : a.nletra, a.ncolor, a.nborde, k === 'nanima' ? i : a.nanima === ARCOIRIS ? ARCOIRIS : 0], k === 'nanima'); }
+    for (const p of cuerpo.querySelectorAll('.pista')) { const l = falta(p.dataset.pista, a[p.dataset.pista]); p.textContent = l ? `${tr('Trying it on. To unlock it|Es una prueba. Para desbloquearlo')}: ${l.que[0].toLowerCase()}${l.que.slice(1)}${l.hasta ? ` (${avance(l)})` : ''}.` : ''; }
     const c = cuerpo.querySelector('[data-k=ncolor]'); if (c) c.closest('fieldset').hidden = a.nanima === ARCOIRIS; // el arcoíris ya trae sus colores
   }
-  // Lo que no compró se puede probar en el vestuario, pero al salir vuelve lo que tenía
-  function anotar() { const s = tienda.permitido(a), antes = tienda.permitido(puesto); for (const k of LUCE) if (s[k] !== a[k]) s[k] = antes[k]; puesto = s; guardar(s); }
+  // Lo que no compró o no ganó se puede probar en el vestuario, pero al salir vuelve lo que tenía
+  function anotar() { const s = tienda.permitido(a), antes = tienda.permitido(puesto); for (const k of LUCE) if (s[k] !== a[k]) s[k] = antes[k]; for (const k of ['cabeza', 'espalda']) if (falta(k, a[k])) s[k] = antes[k]; puesto = s; guardar(s); }
   function cambiar(n, salvo) {
-    a = n; anotar(); alCambiar(a);
+    a = n; anotar(); alCambiar(a); if (!abierto) return;
     cuerpo.querySelectorAll('[data-k]:not(canvas)').forEach((b) => b.setAttribute('aria-pressed', a[b.dataset.k] === Number(b.dataset.i))); const n1 = cuerpo.querySelector('.numero input'); if (n1) { n1.value = a.numero; n1.closest('fieldset').hidden = a.prenda !== 0; }
     muestras(); refrescar(salvo);
   }
@@ -83,17 +87,21 @@ export function crearVestuario(render, raiz, alCambiar) {
         if (i < desde || i >= hasta) return; const b = document.createElement('button'); b.dataset.clave = k + i; b.dataset.k = k; b.dataset.i = i; b.setAttribute('aria-pressed', a[k] === i); b.onclick = () => poner(k, LUCE.includes(k) && a[k] === i ? 0 : i); // tocar un efecto puesto lo saca
         if (colores) { b.style.setProperty('--c', v); b.setAttribute('aria-label', `${tr(titulo)}, color ${i + 1}`); } else if (bandera) { const c = document.createElement('canvas'); c.width = 132; c.height = 88; dibujar(i - ORGULLO, c.getContext('2d'), 132, 88); b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
         else if (!MUESTRAS[k]) { const c = document.createElement('canvas'); c.width = c.height = T; c.dataset.k = k; c.dataset.i = i; b.append(c); b.title = tr(v); b.setAttribute('aria-label', tr(v)); }
+        if (falta(k, i)) { b.classList.add('cerrado'); b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('locked|sin desbloquear')}`); }
         if (tienda.cerrado(k, i)) { b.classList.add('cerrado'); b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('not bought yet|sin comprar')}`); } d.append(b);
       });
+      if (k === 'cabeza' || k === 'espalda') { const p = document.createElement('p'); p.className = 'pista'; p.dataset.pista = k; p.setAttribute('role', 'status'); f.append(p); }
       return f;
     })), ...(solapa === EFECTOS && !compra ? [tienda.pie()] : []));
     muestras(); refrescar(); cuerpo.scrollTop = alto; if (foco) raiz.querySelector(`[data-clave="${foco}"]`)?.focus({ preventScroll: true });
   }
-  raiz.querySelector('#azar').onclick = () => { cambiar({ ...alAzar(), ...Object.fromEntries(LUCE.map((k) => [k, a[k]])) }); };
+  raiz.querySelector('#azar').onclick = () => { cambiar({ ...alAzar((k, i) => !falta(k, i)), ...Object.fromEntries(LUCE.map((k) => [k, a[k]])) }); };
   return {
     abrir() { abierto = true; pintar(); }, cerrar() { abierto = false; tienda.salir(); if (a !== puesto) alCambiar(a = puesto); },
     // Lo que contesta el servidor sobre las compras puede cambiar lo que tiene permitido
     conectar: tienda.conectar, recibir(o) { tienda.recibir(o); if (o.t === 'sala' || o.t === 'mio') { anotar(); if (!abierto && LUCE.some((k) => a[k] !== puesto[k])) alCambiar(a = puesto); } },
+    // Para la lista de logros: el personaje con cada premio, y ponérselo o sacárselo desde ahí
+    premios: { foto(c, id) { const [k, i] = PREMIOS[id]; miniatura(c, { ...puesto, [k]: i }, k); }, puesto: (id) => puesto[PREMIOS[id][0]] === PREMIOS[id][1], ponerse(id) { const [k, i] = PREMIOS[id]; poner(k, puesto[k] === i ? 0 : i); } },
     aspecto: () => a, enNombre: () => solapa === EFECTOS - 1, enEfectos: () => solapa === EFECTOS,
   };
 }

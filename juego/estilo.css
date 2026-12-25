@@ -341,3 +341,48 @@ li .nom, p .nom { line-height: 0; } /* una letra más grande no agranda el rengl
 @media (min-aspect-ratio: 1/1) { .colores.finos { gap: 8px; } .colores.finos button { width: 34px; height: 34px; } } /* las diez tintas en una fila */
 a.boton { text-decoration: none; }
 .codigo input[type=email] { text-transform: none; } .caja > a.boton { display: block; text-align: center; margin: 4px 0 14px; }
+/* Racha y logros */
+#cartel #racha.pendiente b { background: none; color: #fff; } #cartel #racha.pendiente span { opacity: .85; }
+#racha-final { font-weight: 650; margin-bottom: 6px; } #racha-final:empty { display: none; }
+#logros, #video { position: fixed; z-index: 2; left: var(--margen); bottom: var(--margen); max-width: min(480px, calc(100vw - 2 * var(--margen))); display: none; }
+[data-estado=logros]::before, [data-estado=video]::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(75deg, rgb(12 42 105 / .84), rgb(12 42 105 / .6) 38%, transparent 66%); }
+#logros { top: var(--margen); width: 480px; flex-direction: column; } [data-estado=logros] #logros { display: flex; } #logros > * { flex: none; } #logros h2 { margin-bottom: 8px; } #logros-total { font-weight: 650; }
+#logros ol { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 12px -8px 20px; padding: 0 8px; scrollbar-width: thin; scrollbar-color: #fff transparent; }
+#logros li { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 2px solid rgb(255 255 255 / .2); } #logros li:last-child { border: 0; }
+#logros li div { display: grid; gap: 2px; min-width: 0; } #logros li b { font-size: 20px; font-weight: 800; line-height: 1.15; } #logros li span { font-size: 16px; line-height: 1.25; } #logros .hecho b { color: var(--amarillo); } #logros .da { font-weight: 650; }
+#logros li strong { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } #logros li em { height: 6px; margin-top: 5px; border-radius: 3px; background: linear-gradient(to right, var(--amarillo) calc(var(--va) * 100%), rgb(255 255 255 / .28) 0); }
+.medalla { justify-self: center; width: 48px; height: 48px; border: 4px solid rgb(255 255 255 / .5); border-radius: 50%; } .hecho .medalla { border-color: var(--amarillo); background: var(--amarillo) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='m9 21 8 8 15-17' fill='none' stroke='%2310214a' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 34px no-repeat; }
+#logros .foto { width: 72px; height: 72px; border-radius: 6px; background: rgb(255 255 255 / .26); } .foto canvas { width: 100%; height: 100%; display: block; } .foto.cerrado canvas { opacity: .6; }
+.pista { margin-top: 9px; font-weight: 650; color: var(--amarillo); } .pista:empty { display: none; }
+#logro .da { color: var(--amarillo); } #logro .da:empty { display: none; }
+@media (max-aspect-ratio: 1/1) { #logros { top: 28px; bottom: 20px; width: auto; right: var(--margen); } [data-estado=logros]::before { background: rgb(12 42 105 / .84); } }
+@media (max-height: 640px) and (min-aspect-ratio: 1/1) { #logros { top: 16px; bottom: 16px; } #logros h2 { font-size: 32px; margin-bottom: 2px; } #logros ol { margin-block: 8px 12px; } }
+/* Video de tu carrera */
+[data-estado=video] #video { display: block; } .filmando #lienzo { visibility: hidden; } .filmando { background: var(--esmalte); }
+#video-dato { font-size: 20px; font-weight: 600; min-height: 2.8em; margin-bottom: 14px; }
+#video-barra { height: 12px; margin-bottom: 26px; border-radius: 6px; background: rgb(255 255 255 / .25); overflow: hidden; } #video-barra i { display: block; height: 100%; background: var(--amarillo); transform-origin: 0 50%; transform: scaleX(0); } #video:not([data-paso=haciendo]) #video-barra { display: none; }
+#video a.boton { text-decoration: none; } #video .boton[hidden] { display: none; } #video .fila .boton { white-space: nowrap; }
+#video-cuadro { position: fixed; z-index: 2; right: max(var(--margen), 12vw); top: 50%; translate: 0 -50%; height: min(82vh, 1100px); aspect-ratio: 9 / 16; display: none; background: var(--esmalte-oscuro); border: 3px solid #fff; outline: 5px solid var(--esmalte); border-radius: 6px; overflow: hidden; box-shadow: 0 12px 0 5px var(--esmalte-oscuro); }
+[data-estado=video] #video-cuadro:not(:empty) { display: block; } #video-cuadro :is(canvas, video) { width: 100%; height: 100%; display: block; }
+@media (min-aspect-ratio: 1/1) { #video { max-width: min(440px, calc(100vw - 2 * var(--margen) - 82vh * .5625 - 12vw)); } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #video h2 { font-size: 26px; margin-bottom: 6px; } #video-dato { font-size: 16px; margin-bottom: 8px; } #video-barra { margin-bottom: 12px; } #video-cuadro { right: var(--margen); } }
+@media (max-aspect-ratio: 1/1) { [data-estado=video]::before { background: rgb(12 42 105 / .84); } #video { right: var(--margen); } #video-cuadro { right: auto; left: 50%; top: 24px; translate: -50% 0; height: calc(100dvh - 330px); max-height: calc((100vw - 60px) * 16 / 9); } }
+[data-estado=video] #logro { display: none; }
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) { #cartel { width: max-content; flex-wrap: nowrap; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { #cartel { gap: 14px 8px; } #cartel .placa { font-size: 16px; } #cartel .placa :is(b, span) { padding: 5px 9px; } #turnos { order: 3; } }
+@media (max-width: 460px) { #video .fila { gap: 10px; } #video .fila .boton { font-size: 19px; padding-inline: 15px; } }
+#marca.con-racha span + span::before { content: ". "; } #logros h2 { font-size: clamp(20px, 9.2vw, 60px); }
+/* En pantallas chicas no entra todo: la chapa del día deja lugar a la racha, o el aviso reemplaza al tiempo del bot */
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #cartel .placa:first-child, #marca.con-racha span + span { display: none; } #menu .enlaces { width: max-content; flex-wrap: nowrap; } #logros h2 { font-size: 28px; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) { #marca.con-racha span:first-child { display: none; } #marca.con-racha span + span::before { content: none; } #marca.con-racha { font-size: min(18px, 4.6vw); white-space: nowrap; } }
+/* Guardar video: una chapa azul al lado de los otros dos botones; en vertical ocupa su propia fila */
+#final { max-width: min(820px, calc(100vw - 2 * var(--margen))); } #final .fila .boton { padding-inline: 26px; } #final > p { max-width: 480px; }
+#ir-video { display: flex; align-items: center; justify-content: center; gap: 12px; color: #fff; --marco: inset 0 0 0 4px var(--esmalte), inset 0 0 0 6px #fff; background: var(--esmalte); box-shadow: var(--marco), 0 5px 0 #0b2a6b; } #ir-video:hover { background: #1d4fb4; } #ir-video:active { box-shadow: var(--marco), 0 1px 0 #0b2a6b; }
+#ir-video svg { flex: none; width: 1.15em; fill: var(--amarillo); }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { #final .fila .boton { flex: 1 1 auto; } #final .fila #ir-video { flex-basis: 100%; } }
+@media (min-width: 1000px) and (min-height: 460px) { #final { max-width: min(820px, calc(100vw - 2 * var(--margen) - 334px)); } } /* al lado va la tabla de tiempos */
+@media (max-width: 1279.9px) and (min-width: 600.1px) { #final .fila { gap: 10px; } #final .fila .boton { font-size: 20px; padding-inline: 16px; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #final .fila .boton { font-size: 19px; padding-inline: 16px; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { #final .fila .boton { font-size: clamp(15px, 4.7vw, 20px); padding: 14px 8px 15px; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) { #final h2 { font-size: min(34px, 7.4vw); } #final .enlaces .enlace { padding: 9px 0; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 600px) { #final #detalle { display: none; } }

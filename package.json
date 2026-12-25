@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node servidor.mjs",
     "preparar": "node herramientas/preparar.mjs",
-    "test": "node herramientas/preparar.mjs --revisar && node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/calidad.mjs && node pruebas/partida.mjs && node pruebas/mapas.mjs 30"
+    "test": "node herramientas/preparar.mjs --revisar && node pruebas/mate.mjs && node pruebas/raton.mjs && node pruebas/calidad.mjs && node pruebas/partida.mjs && node pruebas/logros.mjs && node pruebas/mapas.mjs 30"
   },
   "devDependencies": {
     "wrangler": "^4.177.0"
