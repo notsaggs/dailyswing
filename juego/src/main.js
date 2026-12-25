@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { DT, P, crearEstado, paso, tiempo, buscarEnganche, direccion, rayo, predecir } from './sim.js';
 import { quema } from './laseres.js';
-import { chocarTrampas, colocar } from './trampas.js';
-import { mapaDelDia, fechaHoy, numeroDia, foto, partes, fechaDe, clavesDe, ahora, ajustarReloj, DIA, MAPAS, temaDe } from './mapa.js';
+import { chocarTrampas, colocar, enHora } from './trampas.js';
+import { mapaDelDia, mapaUnico, fechaHoy, numeroDia, foto, partes, fechaDe, clavesDe, ahora, ajustarReloj, DIA, MAPAS, temaDe } from './mapa.js';
 import { TEMAS, NOMBRES } from './temas.js';
 import { crearEscena } from './barrio.js';
 import { crearPersonaje } from './personaje.js';
@@ -27,6 +27,11 @@ import * as sonido from './sonido.js';
 const $ = (id) => document.getElementById(id);
 const poner = (el, texto) => { if (el.textContent !== texto) el.textContent = texto; }; // escribir lo mismo igual obliga a rehacer la página
 const seg = segundos; traducirPagina();
+// El bot recorre el mapa en otro hilo mientras acá se arma la escena. Si el navegador no puede, o tarda demasiado, se hace en este
+const enCamino = new Map(); let hilo = null, nPrueba = 0;
+const sinHilo = () => { hilo?.terminate(); hilo = null; for (const { datos, ok, mal } of enCamino.values()) try { ok(mapaDelDia(...datos).bot); } catch (err) { mal(err); } enCamino.clear(); };
+try { hilo = new Worker(new URL('./aparte.js', import.meta.url), { type: 'module' }); hilo.onmessage = ({ data }) => { enCamino.get(data.n)?.ok(data.bot); enCamino.delete(data.n); }; hilo.onerror = sinHilo; } catch {}
+const probarAparte = (...datos) => new Promise((ok, mal) => { const n = nPrueba++; enCamino.set(n, { datos, ok, mal }); if (!hilo) return sinHilo(); hilo.postMessage({ n, datos }); setTimeout(() => enCamino.has(n) && sinHilo(), 12000); });
 const tactil = matchMedia('(pointer: coarse)').matches;
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let conEfectos = !quieto;
@@ -62,7 +67,8 @@ if (!sinMapa) { const u = conMapa(new URL(location.href)); if (u.href !== locati
 const respiro = () => new Promise((ok) => { setTimeout(ok, 90); requestAnimationFrame(() => requestAnimationFrame(ok)); });
 const avance = (k) => { $('barra').firstElementChild.style.transform = `scaleX(${k})`; return respiro(); };
 await avance(0.45);
-let mundo = mapaDelDia(fecha, dado?.semilla);
+const pruebaBot = diario ? probarAparte(fecha, dado?.semilla) : null;
+let mundo = diario ? mapaUnico(fecha, dado?.semilla) : mapaDelDia(fecha);
 let vista; await avance(0.65);
 try { vista = crearEscena(mundo, $('lienzo')); } catch (err) {
   $('error').textContent = T('This game needs 3D graphics (WebGL 2). Turn on hardware acceleration or try another browser.|El juego necesita gráficos 3D (WebGL 2). Activa la aceleración por hardware o prueba con otro navegador.');
@@ -70,7 +76,7 @@ try { vista = crearEscena(mundo, $('lienzo')); } catch (err) {
 }
 const { cam, render } = vista; await avance(0.85); // al cambiar de mapa siguen siendo los mismos
 const elenco = new THREE.Group(); calentar(elenco); ambientar(vista.esc); vista.esc.add(elenco); // los personajes pasan de un mapa a otro
-await Promise.all(['150px Chango', '18px Sofia'].map((f) => document.fonts.load(f, '0123456789').catch(() => {}))); // la camiseta usa la primera; la segunda, para que el menú no aparezca con otra letra
+await Promise.all(['150px Chango', '18px Sofia'].map((f) => document.fonts.load(f, '0123456789').catch(() => {}))); if (pruebaBot) mundo.bot = await pruebaBot; // la camiseta usa la primera; la segunda, para que el menú no aparezca con otra letra
 const yo = crearPersonaje(elenco);
 const fBot = crearPersonaje(elenco, { fantasma: '#4fa8ff' });
 const fMio = crearPersonaje(elenco, { fantasma: '#ffffff' });
@@ -227,9 +233,9 @@ function empezar() {
 // ---------- Partidas entre amigos ----------
 let salida = 0, cuenta = 0, cambiandoMapa = false, acabo = false; // salida: cuándo largan todos. acabo: se terminó el tiempo de la ronda
 async function ponerMapa(k) {
-  cambiandoMapa = true; red.cambiarMapa(k); await respiro(); const nuevo = mapaDelDia(k, '', true); await respiro();
+  cambiandoMapa = true; red.cambiarMapa(k); await respiro(); const prueba = probarAparte(k, '', true), nuevo = mapaUnico(k, ''); await respiro();
   elenco.removeFromParent(); vista.soltar(); vista = crearEscena(nuevo, $('lienzo'), vista); vista.esc.add(elenco); ambientar(vista.esc); vista.graficos(pideGraficos);
-  mundo = nuevo; e = crearEstado(mundo); marca = rival = ultVuelo = null; ponerAros(); tDemo = 0; yaw = 0; pos.copy(mundo.inicio); foco.copy(pos); vista.cortar(); fBot.ver(false); fMio.ver(false);
+  nuevo.bot = await prueba; mundo = nuevo; e = crearEstado(mundo); marca = rival = ultVuelo = null; ponerAros(); tDemo = 0; yaw = 0; pos.copy(mundo.inicio); foco.copy(pos); vista.cortar(); fBot.ver(false); fMio.ver(false);
   await respiro(); await vista.preparar(); cambiandoMapa = false; cuadro(performance.now()); await respiro();
 }
 const partida = crearPartida(red, {
@@ -512,7 +518,7 @@ function camaraDetras(p, y, pi, vel, gancho, dt) {
 }
 
 function flechaAlAro() {
-  const f = $('flecha'), a = mundo.aros[e.aro]; if (!a) { f.style.display = 'none'; return; }
+  mundo.hora = tiempo(e); const f = $('flecha'), a = mundo.aros[e.aro] && enHora(mundo, mundo.aros[e.aro]); if (!a) { f.style.display = 'none'; return; }
   aux.set(a.x, a.y, a.z).applyMatrix4(cam.matrixWorldInverse); const detras = aux.z > 0;
   aux.applyMatrix4(cam.projectionMatrix); let x = aux.x, y = aux.y; if (detras) { x = -x; y = -y; }
   if (!detras && Math.abs(x) < 0.95 && Math.abs(y) < 0.95) { f.style.display = 'none'; return; }
@@ -585,7 +591,7 @@ function cuadro(ms) {
   if (!enCarrera && estado !== 'final') { rivales.dibujar(dt, reloj, [2, 4, 7][vista.nivel()]); red.quieto(); } rivales.terminar();
   const demo = estado === 'menu' || estado === 'partida', hechos = demo ? mundo.bot.parciales.filter((p) => p < tDemo).length : estado === 'mirar' ? visto.hechos : e.aro;
   const tVer = demo ? tDemo : estado === 'mirar' ? relojDe(visto) : tiempo(e), quietud = estado === 'pausa' ? 0 : dt;
-  if (mundo.moviles) { const t = enCarrera && !e.termino && e.empezo ? Math.max(0, tVer - DT + Math.min(DT, acum)) : tVer; colocar(mundo, t); vista.mecanismos.dibujar(t, quietud, reloj, enCarrera ? e : null, cam.position); }
+  if (mundo.moviles) { const t = enCarrera && !e.termino && e.empezo ? Math.max(0, tVer - DT + Math.min(DT, acum)) : tVer; colocar(mundo, t); vista.mecanismos.dibujar(t, quietud, reloj, enCarrera ? e : null); }
   vista.pintarAros(estado === 'vestuario' ? 99 : hechos, verde, reloj); vista.barreras?.dibujar(tVer, quietud, reloj);
   destello = Math.max(0, destello - dt * 3);
   const v = e.termino && !demo ? 0 : vel.length(), k = conEfectos && estado !== 'pausa' ? Math.max(0, Math.min(1, (v - 16) / 36)) : 0;

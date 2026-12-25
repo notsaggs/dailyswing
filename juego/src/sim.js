@@ -2,7 +2,7 @@
 // código puede correr en un servidor para volver a simular y verificar una carrera.
 import { sin, cos, atan2, hypot } from './mate.js';
 import { quema, PAUSA } from './laseres.js';
-import { colocar, soplo, chocarTrampas, TRAS_GOLPE, impulsar, VUELVE, VIENTO } from './trampas.js';
+import { enHora, aMano, soplo, chocarTrampas, TRAS_GOLPE, impulsar, VUELVE, VIENTO } from './trampas.js';
 
 export const DT = 1 / 120;
 
@@ -94,12 +94,12 @@ const giro = (a) => atan2(sin(a), cos(a));
 // Dónde se engancharía si apretaras ahora. Los globos tienen ayuda de puntería:
 // alcanza con mirar hacia ellos en horizontal, aunque estén más arriba.
 export function buscarEnganche(mundo, e, yaw, pitch) {
-  if (mundo.moviles) colocar(mundo, tiempo(e));
+  if (mundo.moviles) mundo.hora = tiempo(e);
   const d = direccion(yaw, pitch);
   const ojo = { x: e.x - d.x * P.camAtras, y: e.y + P.camArriba - d.y * P.camAtras, z: e.z - d.z * P.camAtras };
   let mejor = null, puntaje = Infinity;
   for (let i = 0; i < mundo.globos.length; i++) {
-    const a = mundo.globos[i];
+    const a = enHora(mundo, mundo.globos[i]);
     const px = a.x - e.x, py = a.y - e.y, pz = a.z - e.z;
     const dist = hypot(px, py, pz);
     if (dist > P.alcance || dist < 5 || py < 1) continue;
@@ -127,8 +127,9 @@ export function buscarEnganche(mundo, e, yaw, pitch) {
 
 function reaparecer(mundo, e) {
   const a = e.aro > 0 ? mundo.aros[e.aro - 1] : null;
-  const sig = mundo.aros[e.aro];
+  const sig = enHora(mundo, mundo.aros[e.aro]);
   if (a) {
+    enHora(mundo, a);
     const dx = sig.x - a.x, dz = sig.z - a.z, m = hypot(dx, dz);
     e.x = a.x; e.y = a.y + 3; e.z = a.z;
     e.vx = dx / m * 15; e.vy = 9; e.vz = dz / m * 15;
@@ -144,7 +145,8 @@ function reaparecer(mundo, e) {
 function doblar(e, wx, wz, ritmo) {
   const h = hypot(e.vx, e.vz);
   if (h < 2) return;
-  const dif = giro(atan2(wx, wz) - atan2(e.vx, e.vz)), max = ritmo * DT;
+  if (wx !== ultX || wz !== ultZ) { ultX = wx; ultZ = wz; rumboW = atan2(wx, wz); }
+  const dif = giro(rumboW - atan2(e.vx, e.vz)), max = ritmo * DT;
   const a = Math.max(-max, Math.min(max, dif)), c = cos(a), s = sin(a);
   const k = Math.abs(dif) > 1.9 ? 1 - 2 * DT : 1; // para dar la vuelta, frena
   const x = e.vx, z = e.vz;
@@ -174,6 +176,7 @@ function encaminado(mundo, e) {
   return false;
 }
 
+let ultYaw = 0, senYaw = 0, cosYaw = 1, ultX = 0, ultZ = 1, rumboW = 0;
 // Un paso fijo. entrada: { yaw, pitch, adelante, lado, gancho, salto, dash, volver }
 export function paso(mundo, e, en) {
   e.eventos.length = 0;
@@ -183,18 +186,19 @@ export function paso(mundo, e, en) {
     e.empezo = true; e.eventos.push('salida');
   }
   e.tick++;
-  const seg = tiempo(e), gravedad = mundo.gravedad ?? P.gravedad; if (mundo.moviles) colocar(mundo, seg);
+  const seg = tiempo(e), gravedad = mundo.gravedad ?? P.gravedad; if (mundo.moviles) { mundo.hora = seg; enHora(mundo, mundo.aros[e.aro]); }
   if (e.roto > 0) { e.roto -= DT; if (e.roto <= 0) { e.roto = 0; reaparecer(mundo, e); } return; } // explotó: el tiempo sigue corriendo
   if (en.volver) { reaparecer(mundo, e); return; }
 
-  const sy = sin(en.yaw), cy = cos(en.yaw);
+  if (en.yaw !== ultYaw) { ultYaw = en.yaw; senYaw = sin(ultYaw); cosYaw = cos(ultYaw); } // al predecir no cambia en todo el vuelo
+  const sy = senYaw, cy = cosYaw;
   let wx = -sy * en.adelante + cy * en.lado, wz = -cy * en.adelante - sy * en.lado;
   const wm = hypot(wx, wz);
   if (wm > 1) { wx /= wm; wz /= wm; }
 
   // Colgado de un globo que se mueve, el enganche va con él. Uno frágil aguanta un rato y explota
   if (e.gancho?.globo >= 0 && mundo.moviles) {
-    const g = e.gancho, a = mundo.globos[g.globo];
+    const g = e.gancho, a = enHora(mundo, mundo.globos[g.globo]);
     if (a.mueve) { const x = a.x - g.x, y = a.y - g.y, z = a.z - g.z; g.x = a.x; g.y = a.y; g.z = a.z; g.gx += x; g.gz += z; g.vx = x / DT; g.vy = y / DT; g.vz = z / DT; }
     if (a.fragil && e.tGancho > a.fragil) { e.reventado = [g.globo, seg]; e.gancho = null; e.eventos.push('revienta'); }
   }
@@ -279,7 +283,8 @@ export function paso(mundo, e, en) {
     if (ahora > tope) { e.vx *= tope / ahora; e.vz *= tope / ahora; }
   }
   if (e.tDash > 0) e.tDash -= DT; else e.vy -= gravedad * DT;
-  if (mundo.trampas) { const s = soplo(mundo, e); if (s) { e.vy += s * (e.gancho ? 0.45 : 1) * DT; if (e.vy > VIENTO.tope) e.vy = Math.max(VIENTO.tope, e.vy - s * DT); } }
+  const trampas = mundo.trampas && aMano(mundo, e);
+  if (trampas) { const s = soplo(mundo, e); if (s) { e.vy += s * (e.gancho ? 0.45 : 1) * DT; if (e.vy > VIENTO.tope) e.vy = Math.max(VIENTO.tope, e.vy - s * DT); } }
   if (!e.piso && !e.gancho) {
     const a = mundo.aros[e.aro], ax = a.x - e.x, ay = a.y - e.y, az = a.z - e.z, m = hypot(ax, ay, az), r = hypot(e.vx, e.vy, e.vz);
     const cos = (ax * e.vx + ay * e.vy + az * e.vz) / (m * r || 1);
@@ -287,7 +292,7 @@ export function paso(mundo, e, en) {
     else if (m < 36 && m > 1 && r > 8 && cos > 0.7) if (mundo.antes) curvar(e, ax / m, ay / m, az / m, ANTES.iman * DT); else atraer(e, ax / m, ay / m, az / m, P.iman * DT, 0, gravedad);
   }
   let tope = P.velMax;
-  if (mundo.trampas) { if (e.turbo > 0) { e.turbo -= DT; tope = 64; } const q = impulsar(mundo, e, seg); if (q) e.eventos.push(q); }
+  if (mundo.trampas) { if (e.turbo > 0) { e.turbo -= DT; tope = 64; } const q = trampas && impulsar(mundo, e, seg); if (q) e.eventos.push(q); }
   const v = hypot(e.vx, e.vy, e.vz);
   const f = Math.max(0, 1 - P.roce * v * DT) * (v > tope && e.tDash <= 0 ? Math.max(tope / v, 1 - 22 * DT / v) : 1);
   e.vx *= f; e.vy *= f; e.vz *= f;
@@ -340,7 +345,7 @@ export function paso(mundo, e, en) {
     if (ny > 0.6) e.piso = true;
   }
 
-  if (mundo.trampas) {
+  if (trampas) {
     const que = chocarTrampas(mundo, e, seg, P.radio);
     if (que === 'aplasta') { e.roto = PAUSA; e.vx = e.vy = e.vz = 0; e.gancho = null; e.tDash = 0; e.eventos.push('explota'); return; }
     if (que === 'toca') e.eventos.push('golpe');
@@ -359,7 +364,7 @@ export function paso(mundo, e, en) {
     e.eventos.push('aro');
   }
 
-  const ref = Math.min(mundo.aros[e.aro].y, e.aro ? mundo.aros[e.aro - 1].y : mundo.inicio.y);
+  const ref = Math.min(enHora(mundo, mundo.aros[e.aro]).y, e.aro ? enHora(mundo, mundo.aros[e.aro - 1]).y : mundo.inicio.y);
   if (e.y < ref - 42) reaparecer(mundo, e);
 }
 

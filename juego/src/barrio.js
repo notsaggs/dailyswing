@@ -19,7 +19,7 @@ export function crearEscena(mundo, lienzo, antes) {
   const E = ESTILOS[mundo.tema] || ESTILOS_NUEVOS[mundo.tema], L = elegir(E.luces), F = elegir(E.familias), HOJAS = E.hojas, noche = !!E.oscuro, col = (h) => new THREE.Color(h), v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const giro = r() * 1.2 - 0.6, dirSol = v3(Math.sin(giro) * 0.8, L.altura, -Math.cos(giro) * 0.8).normalize(); // hacia adelante, para el contraluz
 
-  const render = antes?.render ?? new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
+  const render = antes?.render ?? new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' }); render.debug.checkShaderErrors = false; // revisarlos frena el primer uso de cada uno
   render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFShadowMap; render.info.autoReset = false;
   const esc = new THREE.Scene(), cam = antes?.cam ?? new THREE.PerspectiveCamera(70, 1, 0.3, 1700);
   const niebla = col(L.bajo).lerp(col(L.medio), 0.45); esc.fog = new THREE.FogExp2(niebla, E.niebla || 0.0026);
@@ -185,7 +185,7 @@ export function crearEscena(mundo, lienzo, antes) {
   muchas(canasto, lam({ color: '#4a3550' }), cadaUno((g) => ({ m: pos(g) })));
   muchas(anilla, luzAnilla(), cadaUno((g) => ({ m: pos(g) })), { recibe: false });
   const telas = {}, globo = (c1, c2) => { const o = new THREE.Group(), pieza = (g, m, y = 0) => { const x = new THREE.Mesh(g, m); x.position.y = y; x.castShadow = true; o.add(x); }; telas.a ??= gajos(0); telas.b ??= gajos(1); telas.luz ??= luzAnilla(); telas.soga ??= lam({ color: '#4a3550' }); const k = [c1, c2].map((c) => (telas[c] ??= Object.assign(seda(), { color: col(c) }))); pieza(telas.a, k[0], 2.3); pieza(telas.b, k[1], 2.3); pieza(canasto, telas.soga); pieza(anilla, telas.luz); return o; };
-  const mecanismos = mundo.moviles ? crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla: E.isla }) : null, decorado = crearDecorado(esc, mundo, { u, pintar, deforma, dirSol });
+  const mecanismos = mundo.moviles ? crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla: E.isla, vis }) : null, decorado = crearDecorado(esc, mundo, { u, pintar, deforma, dirSol, vis }); vis.agrupar();
 
   // ---------- Aros ----------
   const BANDA = 3.4; // el último es la meta: lleva por fuera una banda a cuadros, como una bandera de llegada
@@ -257,14 +257,14 @@ export function crearEscena(mundo, lienzo, antes) {
 
   const foco = v3(0, 0, 0);
   function dibujar(dt, centro, t, o) {
-    u.uT.value = t; domo.position.copy(cam.position); nubes.mover(cam); decorado?.mover(t, cam.position, dt);
+    u.uT.value = t; domo.position.copy(cam.position); nubes.mover(cam);
     // La sombra sigue al jugador a saltos fijos, para que no titile
     const paso = 170 / 2048 * 8; foco.set(Math.round(centro.x / paso) * paso, Math.round(centro.y / paso) * paso, Math.round(centro.z / paso) * paso);
     sol.target.position.copy(foco); sol.position.copy(foco).addScaledVector(dirSol, 210);
     for (let i = chispas.length - 1; i >= 0; i--) { const c = chispas[i]; c.t -= dt * 1.6 * c.m; c.p.addScaledVector(c.v, dt); c.v.multiplyScalar(Math.exp(-dt * 2)); if (c.t <= 0) chispas.splice(i, 1); }
     chispas.forEach((c, i) => { cp.set([c.p.x, c.p.y, c.p.z], i * 3); cc.set([c.k.r, c.k.g, c.k.b, c.t], i * 4); }); gC.setDrawRange(0, chispas.length); if (chispas.length) gC.attributes.position.needsUpdate = gC.attributes.aC.needsUpdate = true;
     if (tOnda < 1) { tOnda = Math.min(1, tOnda + dt * 2.2); onda.visible = tOnda < 1; onda.scale.setScalar(0.6 + tOnda * 6); onda.material.opacity = (1 - tOnda) ** 2; }
-    cam.updateMatrixWorld(); vis.calcular(cam); vis.sombrear(sol); mC.visible = chispas.length > 0;
+    cam.updateMatrixWorld(); vis.calcular(cam); vis.sombrear(sol); vis.apartar(sol); mecanismos?.acomodar(); decorado?.mover(t, cam.position, dt); vis.juntar(); mC.visible = chispas.length > 0;
     render.info.reset(); efectos.dibujar(dt, { dirSol, colSol: u.uSol.value, t, ...o });
     if (auto && o.medir) { const n = automatico.medir(dt, o.tranquilo); if (n === 'resolucion') { if (calidad > 0.7) { calidad *= 0.85; ajustar(); } } else if (n !== null) aplicar(n); }
   }
@@ -274,5 +274,5 @@ export function crearEscena(mundo, lienzo, antes) {
     removeEventListener('resize', ajustar); efectos.soltar(); sol.shadow.map?.dispose();
     esc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material, o.customDepthMaterial].flat()) m?.dispose(); if (o.isInstancedMesh) o.dispose(); o.skeleton?.dispose(); });
   }
-  return { soltar, esc, cam, render, barreras, mecanismos, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
+  return { soltar, esc, cam, render, barreras, mecanismos, decorado, pintarAros, marca, estallar, pulso, dibujar, cortar: efectos.cortar, preparar() { /* las mallas de sombra no usan su propio programa */ vis.sombras.removeFromParent(); const listo = efectos.preparar(); esc.add(vis.sombras); return listo; }, graficos, info, cadaVuelo: () => 3 - nivel, nivel: () => nivel, dibujados: vis.cuenta, vis };
 }

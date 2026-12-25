@@ -46,11 +46,63 @@ export function crearVisibles(esc, casas) {
       s.customDepthMaterial = matSombra; s.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.frustumCulled = false; s.castShadow = true; s.layers.set(1); s.count = 0; s.visible = false; sombras.add(s); proyectan.push({ s, m, e });
     }
   }
+  // ---------- Lo que se mueve: trampas, globos y adornos grandes ----------
+  // Cada uno es un grupo suelto. Se guarda la caja que ocupa en todo su recorrido, así que nunca se descarta algo que podría verse.
+  // Si no se ve pero le da la luz de cerca, queda solo para dar sombra. mover: lo pone como está en el instante t; cada: segundos entre muestras.
+  // vivos: piezas que además reaccionan a algo que no depende del reloj
+  const aparte = [], otra = new THREE.Box3(), LISTO = THREE.Group.prototype.updateMatrixWorld;
+  function sumarGrupo(g, { mover = null, cada = 1, muestras = 24, margen = 0.5, lejos = Infinity, vivos = [] } = {}) {
+    const b = new THREE.Box3(), partes = []; g.traverse((o) => { o.updateMatrix(); partes.push({ o, m: mover && o.matrix.clone(), quieto: !vivos.includes(o) }); });
+    for (let i = 0; i < (mover ? muestras : 1); i++) {
+      mover?.(i * cada); g.updateMatrixWorld(true); b.union(otra.setFromObject(g)); if (mover) for (const p of partes) if (p.quieto && !p.m.equals(p.o.matrix)) p.quieto = false;
+    }
+    for (const p of partes) if (p.quieto) p.o.matrixAutoUpdate = false; // lo que nunca se mueve no se vuelve a calcular
+    const mallas = partes.filter((p) => p.o.isMesh).map((p) => p.o); b.expandByScalar(margen);
+    g.updateMatrixWorld = () => {}; // se calcula en juntar, una sola vez y solo si se ve
+    const q = { g, caja: b, mallas, lejos, modo: 1, ve: false, luz: false, r: b.getSize(uVe.value.clone()).length() / 2, c: b.getCenter(uVe.value.clone()) }; aparte.push(q); return q;
+  }
+  const enLuz = ({ c, r }, luz) => { const s = luz.shadow.camera, p = luz.position; ejes(luz); const u = (c.x - p.x) * lx.x + (c.y - p.y) * lx.y + (c.z - p.z) * lx.z, v = (c.x - p.x) * ly.x + (c.y - p.y) * ly.y + (c.z - p.z) * ly.z, w = (p.x - c.x) * lz.x + (p.y - c.y) * lz.y + (p.z - c.z) * lz.z; return u > s.left - r && u < s.right + r && v > s.bottom - r && v < s.top + r && w > s.near - r && w < s.far + r; };
+  // Va después de calcular. ve: se dibuja; luz: puede dar sombra. La capa cambia solo cuando hace falta
+  function apartar(luz) {
+    for (const q of aparte) {
+      const { g } = q, cerca = !g.userData.oculto && (q.lejos === Infinity || Math.hypot(g.position.x - cx, g.position.y - cy, g.position.z - cz) < q.lejos);
+      q.ve = cerca && enVista(q.caja) && !tapado(q, null); q.luz = cerca && sombras.visible && enLuz(q, luz); g.visible = q.ve || q.luz;
+      const modo = q.ve ? 1 : 2; if (g.visible && modo !== q.modo) { q.modo = modo; for (const m of q.mallas) m.layers.set(modo - 1); }
+    }
+  }
+  // Las piezas iguales de esos grupos se dibujan todas juntas, con una sola orden a la placa. La pieza original queda solo para saber dónde va
+  const tandas = [], copias = new Map(), repe = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.visible = false; return m; };
+  function agrupar() {
+    const iguales = new Map();
+    for (const q of aparte) for (const o of q.mallas) {
+      const m = o.material; if (!(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || m.transparent || Object.hasOwn(m, 'onBeforeCompile') || o.renderOrder || !o.frustumCulled) continue;
+      const k = [o.geometry.id, m.id, o.castShadow, o.receiveShadow].join(); if (!iguales.has(k)) iguales.set(k, []); iguales.get(k).push({ o, q });
+    }
+    for (const l of iguales.values()) {
+      if (l.length < 2) continue; const { geometry, material, castShadow, receiveShadow } = l[0].o; if (!copias.has(material)) copias.set(material, material.clone()); const mat = copias.get(material);
+      const a = repe(geometry, mat, l.length), s = castShadow ? repe(geometry, mat, l.length) : null; a.receiveShadow = receiveShadow; vistos.add(a); if (s) { s.customDepthMaterial = matSombra; s.castShadow = true; s.layers.set(1); sombras.add(s); }
+      tandas.push({ l, a, s }); for (const { o, q } of l) { q.mallas.splice(q.mallas.indexOf(o), 1); o.layers.disableAll(); o.material = null; }
+    }
+  }
+  const puesta = (o, g) => { for (; o !== g; o = o.parent) if (!o.visible) return false; return true; };
+  const poner = (m, i, e) => { const a = m.instanceMatrix.array; let k = i * 16, cambio = false; for (let j = 0; j < 16; j++, k++) { const v = Math.fround(e[j]); if (a[k] !== v) { a[k] = v; cambio = true; } } return cambio; };
+  const cerrarTanda = (m, n, cambio) => { m.count = n; m.visible = n > 0; if (cambio) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; } };
+  // Va al final, con todo ya en su lugar
+  function juntar() {
+    for (const { g } of aparte) if (g.visible) LISTO.call(g, false);
+    for (const { l, a, s } of tandas) {
+      let n = 0, k = 0, cn = false, ck = false;
+      for (const { o, q } of l) { if (!q.g.visible || !puesta(o, q.g)) continue; const e = o.matrixWorld.elements; if (q.ve) cn = poner(a, n++, e) || cn; if (s && q.luz) ck = poner(s, k++, e) || ck; }
+      cerrarTanda(a, n, cn); if (s) cerrarTanda(s, k, ck);
+    }
+  }
+
   // Elige lo que cae dentro de la luz, con un margen, y no vuelve a hacerlo hasta que la luz se corre más que ese margen
   const proyectan = [], centro = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lz = new THREE.Vector3(); let elegidas = false;
+  const ejes = (luz) => { lz.copy(luz.position).sub(luz.target.position).normalize(); lx.set(0, 1, 0).cross(lz).normalize(); ly.crossVectors(lz, lx); };
   function sombrear(luz) {
     if (!sombras.visible) { elegidas = false; return; } const foco = luz.target.position; if (elegidas && foco.distanceTo(centro) < SOLTURA) return; elegidas = true; centro.copy(foco);
-    const c = luz.shadow.camera, p = luz.position; lz.copy(p).sub(foco).normalize(); lx.set(0, 1, 0).cross(lz).normalize(); ly.crossVectors(lz, lx);
+    const c = luz.shadow.camera, p = luz.position; ejes(luz);
     const px = p.dot(lx), py = p.dot(ly), pz = p.dot(lz);
     for (const { s, m, e } of proyectan) {
       let n = 0; const a = s.instanceMatrix.array;
@@ -142,5 +194,5 @@ export function crearVisibles(esc, casas) {
       m.count = n + p.n;
     }
   }
-  return { sombras, sumar, calcular, sombrear, nivel(n, limite) { nivel = n; uLim.value = limite; sombras.visible = n > 0; elegidas = false; puestos?.fill(255); }, cuenta: () => [estados.filter((x) => x).length, estados.length] };
+  return { sombras, aparte, sumar, sumarGrupo, agrupar, apartar, juntar, calcular, sombrear, nivel(n, limite) { nivel = n; uLim.value = limite; sombras.visible = n > 0; elegidas = false; puestos?.fill(255); }, cuenta: () => [estados.filter((x) => x).length, estados.length] };
 }

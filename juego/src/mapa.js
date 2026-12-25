@@ -2,7 +2,7 @@
 // El primero se llama como la fecha ("2026-12-23") y los otros llevan su número ("2026-12-23-2").
 import { DT, P, crearEstado, paso, tiempo, rayo } from './sim.js';
 import { ponerLaseres } from './laseres.js';
-import { ponerTrampas, moverCosas, colocar, TIPOS } from './trampas.js';
+import { ponerTrampas, moverCosas, colocar, enHora, TIPOS } from './trampas.js';
 import { sin, cos, atan2, hypot } from './mate.js';
 import { TEMAS, PRIMEROS, NOMBRES, PROPIAS } from './temas.js';
 
@@ -199,7 +199,7 @@ export function generar(semilla) {
 const ESPERAS = [0, 0.3, 0.6, 1], DESVIOS = [-0.55, -0.22, 0, 0.22, 0.55], SUELTAS = [0.5, 0.8, 1.1, 1.4, 1.8, 2.3];
 
 function pilotear(mundo, e, en, desvio) {
-  const a = mundo.aros[e.aro], dx = a.x - e.x, dz = a.z - e.z, d = hypot(dx, dz) || 1;
+  const a = enHora(mundo, mundo.aros[e.aro]), dx = a.x - e.x, dz = a.z - e.z, d = hypot(dx, dz) || 1;
   const meta = atan2(-dx / d, -dz / d) + desvio;
   const dif = atan2(sin(meta - en.yaw), cos(meta - en.yaw));
   en.yaw += Math.max(-3.5 * DT, Math.min(3.5 * DT, dif));
@@ -210,9 +210,9 @@ export function correrBot(mundo, ancho = 3) {
   let suma = 0, antes = mundo.inicio;
   for (const a of aros) { suma += hypot(a.x - antes.x, a.y - antes.y, a.z - antes.z); hasta.push(suma); antes = a; }
   const nota = (e) => {
-    if (mundo.moviles) colocar(mundo, tiempo(e));
+    if (mundo.moviles) mundo.hora = tiempo(e);
     if (e.termino) return suma + 60 - tiempo(e) * 26;
-    const a = aros[e.aro], dx = a.x - e.x, dy = a.y - e.y, dz = a.z - e.z, d = hypot(dx, dy, dz) || 1;
+    const a = enHora(mundo, aros[e.aro]), dx = a.x - e.x, dy = a.y - e.y, dz = a.z - e.z, d = hypot(dx, dy, dz) || 1;
     return hasta[e.aro] - d + (e.vx * dx + e.vz * dz) / d * 0.7 + Math.min(0, e.y - a.y + 4) * 0.7 - tiempo(e) * 26;
   };
   const copia = (e) => ({ ...e, gancho: e.gancho && { ...e.gancho }, parciales: [...e.parciales], eventos: [] });
@@ -263,6 +263,8 @@ export const foto = (e) => [e.x, e.y, e.z, e.gancho ? [e.gancho.x, e.gancho.y, e
 
 // El mapa sin el bot: es lo que usa el servidor para repetir las carreras
 export const mundoDe = (clave, semilla) => generar(`${clave}${semilla ? '~' + semilla : ''}/0`);
+// Un mapa de un solo recorrido, sin esperar al bot: main.js lo prueba en otro hilo
+export const mapaUnico = (clave, semilla) => ({ ...mundoDe(clave, semilla), fecha: clave, intento: 0 });
 // clave: la de un mapa diario o cualquier texto. Los diarios tienen un solo recorrido, el que conoce el servidor:
 // si el bot no llega, prueba con más jugadas en vez de cambiarlo
 // Los de las partidas entre amigos (fijo) también

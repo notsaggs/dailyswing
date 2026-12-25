@@ -1,4 +1,4 @@
-// Prototipos: cómo se ven las trampas, los impulsos y las cosas que se mueven. Dónde están y qué hacen lo dice trampas.js.
+// Cómo se ven las trampas, los impulsos y las cosas que se mueven. Dónde están y qué hacen lo dice trampas.js.
 // Cada una tiene el aspecto del mapa en el que está (l.piel), pero siempre con la misma forma que choca.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three'; // viene en el mismo archivo: herramientas/preparar.mjs
@@ -7,7 +7,7 @@ import { PIEZAS, MAZAS, VAIVEN, CANONES, TIRO, VIENTO, TURBO, CORRIENTE, ABRE, M
 const TAU = Math.PI * 2, ROJO = '#e8432f', CREMA = '#fff4e0', OSCURO = '#2b2f45', ORO = '#ffc23a', AZUL = '#2f6fe0', COBRE = '#b8703a', BRONCE = '#d49a44', MADERA = '#8a5a3c', VERDE = '#5a9a3c', FIESTA = ['#ff5f92', '#36c8e8', '#ffc23a', '#8f7bff', '#4fd88a', '#ff8a3a'];
 
 // pintar: le pone un color a una geometría. deforma: la vuelve irregular, como una roca. globo(c1, c2): arma un globo suelto, igual a los demás. isla: los colores de la tierra del mapa
-export function crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla }) {
+export function crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla, vis }) {
   const lam = (o = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o }), juntar = (l) => mergeGeometries(l.flat(9).map((g) => (g.index ? g.toNonIndexed() : g))), v2 = (l) => l.map(([x, y]) => new THREE.Vector2(x, y));
   const caja = (w, h, d, x, y, z, c) => pintar(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), bola = (r, x, y, z, c, n = 20) => pintar(new THREE.SphereGeometry(r, n, n * 0.7 | 0).translate(x, y, z), c);
   const tubo = (r, l, c, eje = 'y', x = 0, y = 0, z = 0, n = 16, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, n); if (eje === 'x') g.rotateZ(Math.PI / 2); if (eje === 'z') g.rotateX(Math.PI / 2); return pintar(g.translate(x, y, z), c); };
@@ -254,7 +254,7 @@ export function crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla })
     },
   };
 
-  const cosas = (mundo.trampas || []).map((l) => { const g = new THREE.Group(); g.position.set(l.x, l.y, l.z); g.rotation.y = l.yaw; esc.add(g); return { l, g, mover: ARMAR[l.tipo](g, l) }; });
+  const cosas = (mundo.trampas || []).map((l) => { const g = new THREE.Group(); g.position.set(l.x, l.y, l.z); g.rotation.y = l.yaw; esc.add(g); const mover = ARMAR[l.tipo](g, l); vis.sumarGrupo(g, { mover: (t) => mover(l, t, t, 0), cada: l.dura * 0.23, margen: l.tipo === 'mordida' ? 9 : 4, lejos: 420, vivos: l.tipo === 'rebote' ? l.dibujos : [] }); return { l, g, mover, falta: 0 }; }), ahora = [0, 0];
 
   // ---------- Globos que se mueven o se rompen, y el riel que muestra por dónde van ----------
   // El cuerpo reemplaza a la tela del globo: lo que se engancha es siempre la anilla de abajo
@@ -271,6 +271,7 @@ export function crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla })
     if (o.fragil) { const grieta = malla(f, una('grieta', () => juntar([[-1.2, 7, 0.9], [-0.4, 6.2, -0.8], [0.4, 7, 0.7], [1.1, 6, -0.9]].map(([x, y, a]) => caja(1.4, 0.2, 0.2, x, y + 2.3, 4.05 - Math.abs(x) * 0.12, OSCURO).rotateZ(a * 0.05)))), pinta, false); if (piel) grieta.position.y = -2.4; f.userData.grieta = grieta; }
     else if (piel !== 'pez') { const h = malla(f, una('molinete', () => juntar([tubo(0.4, 0.6, ORO, 'z'), ...varios(3, (k, a) => caja(2.2, 0.5, 0.12, 1.2, 0, 0, CREMA).rotateZ(a))])), pinta); h.position.set(0, piel ? 2.5 : 1.1, piel ? 1.7 : 1.3); f.userData.molinete = h; }
     if (o.mueve) rieles.push(...riel(o.mueve, 0, 26));
+    vis.sumarGrupo(f, { mover: (t) => { if (o.mueve) dondeVa(o.mueve, t, punto); else Object.assign(punto, { x: o.x, y: o.y, z: o.z }); f.position.set(punto.x, punto.y, punto.z); f.rotation.y = t; f.scale.setScalar(1.22); if (f.userData.molinete) f.userData.molinete.rotation.z = t * 7; }, cada: (o.mueve?.dura || 4) * 0.23, margen: 2 }); f.rotation.y = 0; f.scale.setScalar(1);
   });
   for (const a of mundo.aros) if (a.mueve) rieles.push(...riel(a.mueve, a.mueve.alto ? 0 : -a.r - 1.6, 22));
   if (rieles.length) { const r = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 6, 5), luz('#bfe0ff', 1.2), rieles.length), m = new THREE.Matrix4(); r.frustumCulled = false; rieles.forEach((q, i) => r.setMatrixAt(i, m.makeTranslation(q.x, q.y, q.z))); esc.add(r); }
@@ -278,19 +279,21 @@ export function crearMecanismos(esc, mundo, { u, pintar, deforma, globo, isla })
   const local = new THREE.Vector3();
   // El dibujo de la pieza que tocó, para que se note cuál fue
   function tocar(tipo, p) {
-    let mejor = null, d = 1e9; for (const { l, g } of cosas) if (l.tipo === tipo && l.dibujos) { g.worldToLocal(local.copy(p)); for (const o of l.dibujos) { const q = (o.h || o).position.distanceTo(local); if (q < d) { d = q; mejor = o; } } }
+    let mejor = null, d = 1e9; for (const { l, g, mover } of cosas) if (l.tipo === tipo && l.dibujos) { mover(l, ...ahora, 0); g.worldToLocal(local.copy(p)); for (const o of l.dibujos) { const q = (o.h || o).position.distanceTo(local); if (q < d) { d = q; mejor = o; } } }
     if (mejor) if (mejor.m) mejor.m.uniforms.uG.value = 1; else mejor.userData.golpe = 1;
   }
   return {
     tocar,
+    // Pone en su lugar las trampas que van a dibujarse, cuando ya se sabe cuáles son
+    acomodar() { for (const c of cosas) if (c.g.visible) { c.mover(c.l, ...ahora, c.falta); c.falta = 0; } },
     // t: el reloj de la carrera que se está viendo. e: la carrera propia, si es esa, para saber qué globo explotó
-    dibujar(t, dt, reloj, e, cam) {
-      for (const c of cosas) { c.g.visible = c.g.position.distanceTo(cam) < 420; if (c.g.visible) c.mover(c.l, t, reloj, dt); }
+    dibujar(t, dt, reloj, e) {
+      ahora[0] = t; ahora[1] = reloj; for (const c of cosas) c.falta += dt;
       for (const g of globos) {
         const { o, i, f } = g, m = o.mueve; if (m) dondeVa(m, t, punto); else Object.assign(punto, { x: o.x, y: o.y, z: o.z }); f.position.set(punto.x, punto.y, punto.z); if (f.userData.molinete) f.userData.molinete.rotation.z = reloj * 7;
         if (piel === 'pez' && m) { const v = Math.cos((t / m.dura + m.fase) * TAU); f.rotation.y = Math.atan2(m.lx, m.lz) + (1 - Math.max(-1, Math.min(1, v * 3))) * Math.PI / 2; } // mira hacia donde nada
         if (!o.fragil) continue; const roto = e?.reventado?.[0] === i ? t - e.reventado[1] : 99, cuelga = e?.gancho?.globo === i ? e.tGancho / o.fragil : 0, k = roto < 0 ? 1 : roto < VUELVE - 0.6 ? 0 : Math.min(1, (roto - VUELVE + 0.6) / 0.6);
-        f.visible = k > 0; f.scale.setScalar(Math.max(0.01, k) * (1 + cuelga * 0.22)); f.userData.grieta.visible = cuelga > 0.35; if (cuelga) f.position.x += Math.sin(reloj * 60) * 0.16 * cuelga;
+        f.userData.oculto = !(k > 0); f.scale.setScalar(Math.max(0.01, k) * (1 + cuelga * 0.22)); f.userData.grieta.visible = cuelga > 0.35; if (cuelga) f.position.x += Math.sin(reloj * 60) * 0.16 * cuelga;
       }
     },
   };

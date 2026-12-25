@@ -92,13 +92,18 @@ export function impulsar(mundo, e, t) {
   return que;
 }
 
+// ¿Hay alguna cerca? La más grande llega a 32 m; el resto es lo que uno puede correrse en un paso. Si no hay, el paso no las mira
+export const aMano = (mundo, e) => { for (const l of mundo.trampas) { const dx = e.x - l.x, dz = e.z - l.z; if (dx * dx + dz * dz < 1600) return true; } return false; };
+// Hasta dónde llega cada una a lo largo de la calle, desde su centro. Las que no están no chocan
+const FONDO = { martillo: Math.max(...MAZAS.map(([z]) => Math.abs(z))) + Math.max(...Object.values(CABEZA).map(([, r]) => r)), aspas: 2.3, prensa: MURO[2], bolas: 2.2, rebote: 7 + 2.9, bloques: 5, mordida: MORDIDA.radio };
+
 // Choca al jugador con las piezas. Devuelve '' si no tocó nada, o qué le pasó: 'porrazo', 'rebota', 'toca' o 'aplasta'
 export function chocarTrampas(mundo, e, t, radio) {
   let que = '';
   for (const l of mundo.trampas) {
-    const dx = e.x - l.x, dz = e.z - l.z; if (dx * dx + dz * dz > 1000 || Math.abs(e.y - l.y) > 34) continue;
+    const dx = e.x - l.x, dz = e.z - l.z; if (dx * dx + dz * dz > 1000 || Math.abs(e.y - l.y) > 34 || !FONDO[l.tipo]) continue;
     const c = cos(l.yaw), s = sin(l.yaw); let x = dx * c - dz * s, y = e.y - l.y, z = dx * s + dz * c, vx = e.vx * c - e.vz * s, vy = e.vy, vz = e.vx * s + e.vz * c, hubo = false;
-    if (Math.abs(z) > 14) continue;
+    if (Math.abs(z) > FONDO[l.tipo] + radio + 0.01) continue;
     const solido = SOLIDOS[l.tipo], ahora = PIEZAS[l.tipo](l, t); let antes = null;
     for (let i = 0; i < ahora.length; i++) {
       const p = ahora[i]; let qx, qy, qz, k = 0, r = radio;
@@ -130,7 +135,10 @@ export function dondeVa(m, t, o) {
   const a = (t / m.dura + m.fase) * TAU, k = sin(a) * m.lado;
   o.x = m.x + m.lx * k; o.z = m.z + m.lz * k; o.y = m.y + (m.vuelta ? cos(a) : sin(a)) * m.alto; return o;
 }
-export const colocar = (mundo, t) => { for (const o of mundo.moviles) dondeVa(o.mueve, t, o); };
+// En un paso importan un aro y a lo sumo un globo, así que cada cosa se ubica recién cuando alguien la mira.
+// mundo.hora: el momento que se está simulando. o.hora: el de la última vez que se la ubicó. colocar las pone todas, para dibujarlas
+export const enHora = (mundo, o) => { if (o.mueve && o.hora !== mundo.hora) { dondeVa(o.mueve, mundo.hora, o); o.hora = mundo.hora; } return o; };
+export const colocar = (mundo, t) => { mundo.hora = t; for (const o of mundo.moviles) enHora(mundo, o); };
 
 // ---------- Dónde va cada una ----------
 export const REVIENTA = 0.95, VUELVE = 3; // segundos que aguanta un globo frágil, y los que tarda en volver
